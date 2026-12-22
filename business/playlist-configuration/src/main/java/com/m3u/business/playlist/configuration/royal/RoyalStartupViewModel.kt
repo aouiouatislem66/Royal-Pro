@@ -196,14 +196,6 @@ class RoyalStartupViewModel @Inject constructor(
                 }
 
                 is RoyalSubscriptionDecision.ShowNotice -> {
-                    val savedLocalSelection = preferencesStore.readActivePlaylistSelection()
-                        ?.takeIf { it.origin == RoyalPlaylistOrigin.LOCAL }
-                    if (decision.kind == RoyalNoticeKind.NO_PLAYLIST && savedLocalSelection != null) {
-                        val routedLocally = tryRouteSavedLocalSelection(savedLocalSelection)
-                        if (routedLocally) {
-                            return@launch
-                        }
-                    }
                     _state.update { current ->
                         current.copy(
                             progressPercent = 75,

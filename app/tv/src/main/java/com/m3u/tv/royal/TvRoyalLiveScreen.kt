@@ -3,24 +3,27 @@ package com.m3u.tv.royal
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -32,14 +35,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -55,12 +56,13 @@ import com.m3u.business.channel.royal.RoyalLiveUiState
 import com.m3u.business.channel.royal.RoyalLiveViewMode
 import com.m3u.core.foundation.R as RoyalFoundationR
 import com.m3u.core.foundation.royal.ui.RoyalCrownLogo
+import com.m3u.core.foundation.royal.ui.RoyalFonts
 import com.m3u.core.foundation.royal.ui.RoyalGoldColors
 import com.m3u.core.foundation.royal.ui.RoyalSplashBackdrop
+import com.m3u.core.foundation.royal.ui.RoyalXmlSurface
+import com.m3u.core.foundation.royal.ui.royalXmlBackground
 import com.m3u.data.database.model.Channel
 import com.m3u.i18n.R.string
-import com.m3u.tv.FocusFrame
-import com.m3u.tv.TvFonts
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -133,22 +135,18 @@ fun TvRoyalLiveScreen(
 
     RoyalSplashBackdrop(
         useHomeBackground = true,
-        applyDimScrim = true,
+        scrimColor = RoyalGoldColors.Black50,
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(RoyalGoldColors.Black50),
-        ) {
+        Box(modifier = Modifier.fillMaxSize()) {
             Column(modifier = Modifier.fillMaxSize()) {
-                // Top navigation bar matching activity_live.xml / activity_live_channel.xml (10% height)
+                // Top navigation bar matching activity_live.xml / activity_live_channel.xml
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(58.dp)
-                        .padding(horizontal = 20.dp),
+                        .height(54.dp)
+                        .padding(horizontal = 16.dp),
                 ) {
                     TvLiveTopTab(
                         label = stringResource(string.feat_royal_live_home),
@@ -177,16 +175,17 @@ fun TvRoyalLiveScreen(
                     )
                     VerticalGoldDivider()
 
-                    // Search box matching ly_main_search (home_search_bg_gold)
+                    var searchFocused by remember { mutableStateOf(false) }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         modifier = Modifier
-                            .width(220.dp)
+                            .width(210.dp)
                             .height(34.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .border(1.dp, RoyalGoldColors.ButtonBorder, RoundedCornerShape(10.dp))
-                            .background(Color(0x33000000))
+                            .royalXmlBackground(
+                                drawableRes = RoyalFoundationR.drawable.home_search_bg_gold,
+                                focused = searchFocused,
+                            )
                             .padding(horizontal = 10.dp),
                     ) {
                         Image(
@@ -199,25 +198,27 @@ fun TvRoyalLiveScreen(
                             onValueChange = onSearchQueryChange,
                             singleLine = true,
                             textStyle = TextStyle(
-                                color = RoyalGoldColors.TextIvory,
+                                color = RoyalGoldColors.White,
                                 fontSize = 13.sp,
-                                fontFamily = TvFonts.Body,
+                                fontFamily = RoyalFonts.Regular,
                             ),
-                            cursorBrush = SolidColor(RoyalGoldColors.GoldBright),
+                            cursorBrush = SolidColor(RoyalGoldColors.Yellow),
                             decorationBox = { inner ->
                                 Box(contentAlignment = Alignment.CenterStart) {
                                     if (state.searchQuery.isEmpty()) {
                                         Text(
                                             text = stringResource(string.feat_royal_live_search_hint),
-                                            color = RoyalGoldColors.TextMuted,
+                                            color = RoyalGoldColors.Gray,
                                             fontSize = 13.sp,
-                                            fontFamily = TvFonts.Body,
+                                            fontFamily = RoyalFonts.Regular,
                                         )
                                     }
                                     inner()
                                 }
                             },
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier
+                                .weight(1f)
+                                .onFocusChanged { searchFocused = it.isFocused },
                         )
                     }
 
@@ -226,8 +227,8 @@ fun TvRoyalLiveScreen(
                     RoyalCrownLogo(
                         useAlternateLogo = !isChannelsOnly,
                         modifier = Modifier
-                            .width(120.dp)
-                            .height(44.dp),
+                            .width(116.dp)
+                            .height(40.dp),
                     )
                 }
 
@@ -235,10 +236,10 @@ fun TvRoyalLiveScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(1.5.dp)
-                        .background(RoyalGoldColors.ButtonBorder),
+                        .background(RoyalGoldColors.ButtonColors),
                 )
 
-                // Main split content: 23% Categories | 27% Channels | 50% Preview+EPG (or 45% | 55% in channel-only mode)
+                // Main split content: 23% Categories | 27% Channels | 50% Preview+EPG (or 45% | 55% in channels-only)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -269,11 +270,10 @@ fun TvRoyalLiveScreen(
                             modifier = Modifier
                                 .width(1.5.dp)
                                 .fillMaxHeight()
-                                .background(RoyalGoldColors.ButtonBorder),
+                                .background(RoyalGoldColors.ButtonColors),
                         )
                     }
 
-                    // Channel list column
                     Box(
                         modifier = Modifier
                             .weight(if (isChannelsOnly) 0.45f else 0.27f)
@@ -282,8 +282,8 @@ fun TvRoyalLiveScreen(
                         if (state.channels.isEmpty()) {
                             Text(
                                 text = stringResource(string.feat_royal_live_empty),
-                                color = RoyalGoldColors.TextMuted,
-                                fontFamily = TvFonts.Body,
+                                color = RoyalGoldColors.Gray,
+                                fontFamily = RoyalFonts.Regular,
                                 fontSize = 15.sp,
                                 modifier = Modifier.align(Alignment.Center),
                             )
@@ -313,21 +313,19 @@ fun TvRoyalLiveScreen(
                         modifier = Modifier
                             .width(1.5.dp)
                             .fillMaxHeight()
-                            .background(RoyalGoldColors.ButtonBorder),
+                            .background(RoyalGoldColors.ButtonColors),
                     )
 
-                    // Right pane: 60% Preview Player + 40% Channel Name, EPG, Action Buttons
                     Column(
                         modifier = Modifier
                             .weight(if (isChannelsOnly) 0.55f else 0.50f)
                             .fillMaxHeight(),
                     ) {
-                        // Preview player surface (ly_surface)
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .weight(0.6f)
-                                .background(Color.Black)
+                                .background(RoyalGoldColors.Black)
                                 .clickable { onEnterFullscreen() },
                         ) {
                             if (player != null && state.selectedChannel != null) {
@@ -350,8 +348,8 @@ fun TvRoyalLiveScreen(
                                 if (number > 0) {
                                     Text(
                                         text = "#$number",
-                                        color = RoyalGoldColors.GoldBright,
-                                        fontFamily = TvFonts.Body,
+                                        color = RoyalGoldColors.Yellow,
+                                        fontFamily = RoyalFonts.Numbers,
                                         fontSize = 18.sp,
                                         fontWeight = FontWeight.Bold,
                                         modifier = Modifier
@@ -362,7 +360,6 @@ fun TvRoyalLiveScreen(
                             }
                         }
 
-                        // Channel name + EPG + Bottom action buttons (btn_catch_up, btn_fav, btn_search/sort)
                         Column(
                             verticalArrangement = Arrangement.SpaceBetween,
                             modifier = Modifier
@@ -373,8 +370,8 @@ fun TvRoyalLiveScreen(
                             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Text(
                                     text = state.selectedChannel?.title ?: state.playlistTitle,
-                                    color = RoyalGoldColors.TextIvory,
-                                    fontFamily = TvFonts.Body,
+                                    color = RoyalGoldColors.White,
+                                    fontFamily = RoyalFonts.Regular,
                                     fontSize = 18.sp,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1,
@@ -385,8 +382,8 @@ fun TvRoyalLiveScreen(
                                 if (programme != null) {
                                     Text(
                                         text = "${formatEpgTime(programme.start)} - ${formatEpgTime(programme.end)}  ${programme.title}",
-                                        color = RoyalGoldColors.GoldBright,
-                                        fontFamily = TvFonts.Body,
+                                        color = RoyalGoldColors.Yellow,
+                                        fontFamily = RoyalFonts.Regular,
                                         fontSize = 14.sp,
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,
@@ -394,8 +391,8 @@ fun TvRoyalLiveScreen(
                                 } else {
                                     Text(
                                         text = stringResource(string.feat_royal_live_no_epg),
-                                        color = RoyalGoldColors.TextMuted,
-                                        fontFamily = TvFonts.Body,
+                                        color = RoyalGoldColors.Gray,
+                                        fontFamily = RoyalFonts.Regular,
                                         fontSize = 13.sp,
                                     )
                                 }
@@ -403,7 +400,9 @@ fun TvRoyalLiveScreen(
 
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
                             ) {
                                 TvLiveSmallActionButton(
                                     label = stringResource(string.feat_royal_live_catch_up),
@@ -473,7 +472,7 @@ private fun TvRoyalFullscreenLivePlayer(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black),
+            .background(RoyalGoldColors.Black),
     ) {
         if (player != null) {
             PlayerSurface(
@@ -483,140 +482,145 @@ private fun TvRoyalFullscreenLivePlayer(
             )
         }
 
-        // Top info bar
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .align(Alignment.TopCenter)
-                .background(Color(0x99000000))
-                .padding(horizontal = 24.dp, vertical = 14.dp),
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing),
         ) {
-            Column {
-                Text(
-                    text = channel?.title.orEmpty(),
-                    color = RoyalGoldColors.TextIvory,
-                    fontFamily = TvFonts.Body,
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-                if (programmeTitle.isNotBlank()) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.TopCenter)
+                    .background(RoyalGoldColors.Black80)
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = programmeTitle,
-                        color = RoyalGoldColors.GoldBright,
-                        fontFamily = TvFonts.Body,
+                        text = channel?.title.orEmpty(),
+                        color = RoyalGoldColors.White,
+                        fontFamily = RoyalFonts.Regular,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (programmeTitle.isNotBlank()) {
+                        Text(
+                            text = programmeTitle,
+                            color = RoyalGoldColors.Yellow,
+                            fontFamily = RoyalFonts.Regular,
+                            fontSize = 14.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                RoyalCrownLogo(
+                    useAlternateLogo = true,
+                    modifier = Modifier
+                        .width(96.dp)
+                        .height(36.dp),
+                )
+            }
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(18.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .royalXmlBackground(RoyalFoundationR.drawable.round_dlg_bg_gold)
+                    .padding(horizontal = 22.dp, vertical = 12.dp),
+            ) {
+                TvExoControlIcon(
+                    iconRes = RoyalFoundationR.drawable.ic_previous,
+                    contentDescription = "Previous",
+                    onClick = onPrevious,
+                )
+                TvExoControlIcon(
+                    iconRes = RoyalFoundationR.drawable.ic_rewind_30,
+                    contentDescription = "Rewind",
+                    onClick = onRewind,
+                )
+                TvExoControlIcon(
+                    iconRes = if (isPlaying) RoyalFoundationR.drawable.ic_pause else RoyalFoundationR.drawable.ic_play,
+                    contentDescription = "Play or Pause",
+                    focusRequester = playPauseFocus,
+                    onClick = onPlayPause,
+                )
+                TvExoControlIcon(
+                    iconRes = RoyalFoundationR.drawable.ic_reply_10,
+                    contentDescription = "Forward",
+                    onClick = onFastForward,
+                )
+                TvExoControlIcon(
+                    iconRes = RoyalFoundationR.drawable.ic_next,
+                    contentDescription = "Next",
+                    onClick = onNext,
+                )
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .align(Alignment.BottomCenter)
+                    .background(RoyalGoldColors.Black80)
+                    .padding(horizontal = 20.dp, vertical = 10.dp),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Image(
+                        painter = painterResource(id = RoyalFoundationR.drawable.live_blink),
+                        contentDescription = null,
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Text(
+                        text = stringResource(string.feat_royal_home_live),
+                        color = RoyalGoldColors.Yellow,
+                        fontFamily = RoyalFonts.Regular,
                         fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
                     )
                 }
-            }
-            RoyalCrownLogo(
-                useAlternateLogo = true,
-                modifier = Modifier
-                    .width(96.dp)
-                    .height(36.dp),
-            )
-        }
 
-        // Center controls matching exo_styled_player_control_view.xml
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(20.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .align(Alignment.Center)
-                .clip(RoundedCornerShape(20.dp))
-                .background(Color(0x99000000))
-                .border(1.dp, RoyalGoldColors.ButtonBorder, RoundedCornerShape(20.dp))
-                .padding(horizontal = 24.dp, vertical = 14.dp),
-        ) {
-            TvExoControlIcon(
-                iconRes = RoyalFoundationR.drawable.ic_previous,
-                contentDescription = "Previous",
-                onClick = onPrevious,
-            )
-            TvExoControlIcon(
-                iconRes = RoyalFoundationR.drawable.ic_rewind_30,
-                contentDescription = "Rewind",
-                onClick = onRewind,
-            )
-            TvExoControlIcon(
-                iconRes = if (isPlaying) RoyalFoundationR.drawable.ic_pause else RoyalFoundationR.drawable.ic_play,
-                contentDescription = "Play or Pause",
-                focusRequester = playPauseFocus,
-                onClick = onPlayPause,
-            )
-            TvExoControlIcon(
-                iconRes = RoyalFoundationR.drawable.ic_reply_10,
-                contentDescription = "Forward",
-                onClick = onFastForward,
-            )
-            TvExoControlIcon(
-                iconRes = RoyalFoundationR.drawable.ic_next,
-                contentDescription = "Next",
-                onClick = onNext,
-            )
-        }
-
-        // Bottom bar matching exo_bottom_bar
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-            modifier = Modifier
-                .fillMaxWidth()
-                .align(Alignment.BottomCenter)
-                .background(Color(0xB3000000))
-                .padding(horizontal = 24.dp, vertical = 12.dp),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Image(
-                    painter = painterResource(id = RoyalFoundationR.drawable.live_blink),
-                    contentDescription = null,
-                    modifier = Modifier.size(14.dp),
-                )
-                Text(
-                    text = stringResource(string.feat_royal_home_live),
-                    color = RoyalGoldColors.GoldBright,
-                    fontFamily = TvFonts.Body,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-            }
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                TvExoControlIcon(
-                    iconRes = if (channel?.favourite == true) {
-                        RoyalFoundationR.drawable.ic_star_selected
-                    } else {
-                        RoyalFoundationR.drawable.ic_star
-                    },
-                    contentDescription = "Favorite",
-                    onClick = onToggleFavorite,
-                )
-                TvExoControlIcon(
-                    iconRes = RoyalFoundationR.drawable.image_audio,
-                    contentDescription = "Audio",
-                    onClick = { },
-                )
-                TvExoControlIcon(
-                    iconRes = RoyalFoundationR.drawable.image_subtitle,
-                    contentDescription = "Subtitles",
-                    onClick = { },
-                )
-                TvExoControlIcon(
-                    iconRes = RoyalFoundationR.drawable.image_resolution,
-                    contentDescription = "Resolution",
-                    onClick = { },
-                )
-                TvLiveSmallActionButton(
-                    label = stringResource(string.feat_royal_live_back),
-                    onClick = onExitFullscreen,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    TvExoControlIcon(
+                        iconRes = if (channel?.favourite == true) {
+                            RoyalFoundationR.drawable.ic_star_selected
+                        } else {
+                            RoyalFoundationR.drawable.ic_star
+                        },
+                        contentDescription = "Favorite",
+                        onClick = onToggleFavorite,
+                    )
+                    TvExoControlIcon(
+                        iconRes = RoyalFoundationR.drawable.image_audio,
+                        contentDescription = "Audio",
+                        onClick = { },
+                    )
+                    TvExoControlIcon(
+                        iconRes = RoyalFoundationR.drawable.image_subtitle,
+                        contentDescription = "Subtitles",
+                        onClick = { },
+                    )
+                    TvExoControlIcon(
+                        iconRes = RoyalFoundationR.drawable.image_resolution,
+                        contentDescription = "Resolution",
+                        onClick = { },
+                    )
+                    TvLiveSmallActionButton(
+                        label = stringResource(string.feat_royal_live_back),
+                        onClick = onExitFullscreen,
+                    )
+                }
             }
         }
     }
@@ -629,28 +633,19 @@ private fun TvExoControlIcon(
     onClick: () -> Unit,
     focusRequester: FocusRequester? = null,
 ) {
-    FocusFrame(
+    RoyalXmlSurface(
+        drawableRes = RoyalFoundationR.drawable.circle_bg,
         onClick = onClick,
         focusRequester = focusRequester,
-        shape = RoundedCornerShape(10.dp),
-        focusedBorderWidth = 3.dp,
-        focusedBorderColor = RoyalGoldColors.GoldBright,
-        semanticRole = Role.Button,
         semanticsLabel = contentDescription,
-    ) { focused ->
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .size(48.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(if (focused) RoyalGoldColors.GoldDeep else Color(0x66000000)),
-        ) {
-            Image(
-                painter = painterResource(id = iconRes),
-                contentDescription = contentDescription,
-                modifier = Modifier.size(26.dp),
-            )
-        }
+        modifier = Modifier.size(44.dp),
+    ) { _, _ ->
+        Image(
+            painter = painterResource(id = iconRes),
+            contentDescription = contentDescription,
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.size(24.dp),
+        )
     }
 }
 
@@ -660,28 +655,23 @@ private fun TvLiveTopTab(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
-    FocusFrame(
+    RoyalXmlSurface(
+        drawableRes = RoyalFoundationR.drawable.txt_button_bg,
         onClick = onClick,
-        shape = RoundedCornerShape(6.dp),
-        focusedBorderWidth = 2.dp,
-        focusedBorderColor = RoyalGoldColors.GoldBright,
-        semanticRole = Role.Button,
+        selected = selected,
         semanticsLabel = label,
-    ) { focused ->
+    ) { focused, _ ->
         Text(
             text = label,
             color = when {
-                focused -> RoyalGoldColors.TextIvory
-                selected -> RoyalGoldColors.GoldBright
-                else -> RoyalGoldColors.TextMuted
+                focused || selected -> RoyalGoldColors.Yellow
+                else -> RoyalGoldColors.Gray
             },
-            fontFamily = TvFonts.Body,
+            fontFamily = RoyalFonts.Regular,
             fontSize = 15.sp,
-            fontWeight = if (selected || focused) FontWeight.Bold else FontWeight.Medium,
-            modifier = Modifier
-                .clip(RoundedCornerShape(6.dp))
-                .background(if (focused) RoyalGoldColors.GoldDeep else Color.Transparent)
-                .padding(horizontal = 10.dp, vertical = 6.dp),
+            fontWeight = if (selected || focused) FontWeight.Bold else FontWeight.Normal,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
         )
     }
 }
@@ -692,7 +682,7 @@ private fun VerticalGoldDivider() {
         modifier = Modifier
             .width(1.5.dp)
             .height(22.dp)
-            .background(RoyalGoldColors.ButtonBorder),
+            .background(RoyalGoldColors.ButtonColors),
     )
 }
 
@@ -703,46 +693,44 @@ private fun TvLiveCategoryRow(
     focusRequester: FocusRequester?,
     onClick: () -> Unit,
 ) {
-    FocusFrame(
+    var focused by remember { mutableStateOf(false) }
+    val bgRes = when {
+        focused -> RoyalFoundationR.drawable.live_focus_selector
+        selected -> RoyalFoundationR.drawable.item_channel_grid_selected_bg_gold
+        else -> RoyalFoundationR.drawable.channel_fill_bg_gold
+    }
+    RoyalXmlSurface(
+        drawableRes = bgRes,
         onClick = onClick,
         selected = selected,
         focusRequester = focusRequester,
-        shape = RoundedCornerShape(6.dp),
-        focusedBorderWidth = 2.dp,
-        focusedBorderColor = RoyalGoldColors.GoldBright,
-        semanticRole = Role.Button,
         semanticsLabel = category.title,
-        modifier = Modifier.fillMaxWidth(),
-    ) { focused ->
+        contentAlignment = Alignment.CenterStart,
+        modifier = Modifier
+            .fillMaxWidth()
+            .onFocusChanged { focused = it.isFocused },
+    ) { isFocused, _ ->
         Row(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(6.dp))
-                .background(
-                    when {
-                        focused -> RoyalGoldColors.GoldDeep
-                        selected -> Color(0x66704E0F)
-                        else -> Color(0x44000000)
-                    },
-                )
                 .padding(horizontal = 10.dp, vertical = 10.dp),
         ) {
             Text(
                 text = category.title,
-                color = if (focused || selected) RoyalGoldColors.TextIvory else RoyalGoldColors.TextMuted,
-                fontFamily = TvFonts.Body,
+                color = if (isFocused || selected) RoyalGoldColors.White else RoyalGoldColors.Gray,
+                fontFamily = RoyalFonts.Regular,
                 fontSize = 14.sp,
-                fontWeight = if (selected || focused) FontWeight.Bold else FontWeight.Normal,
+                fontWeight = if (selected || isFocused) FontWeight.Bold else FontWeight.Normal,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
             Text(
                 text = "${category.count}",
-                color = RoyalGoldColors.GoldBright,
-                fontFamily = TvFonts.Body,
+                color = RoyalGoldColors.Yellow,
+                fontFamily = RoyalFonts.Numbers,
                 fontSize = 12.sp,
             )
         }
@@ -757,46 +745,50 @@ private fun TvLiveChannelRow(
     focusRequester: FocusRequester?,
     onClick: () -> Unit,
 ) {
-    FocusFrame(
+    var focused by remember { mutableStateOf(false) }
+    val bgRes = when {
+        focused -> RoyalFoundationR.drawable.live_focus_selector
+        selected -> RoyalFoundationR.drawable.item_channel_grid_selected_bg_gold
+        else -> RoyalFoundationR.drawable.channel_fill_bg_gold
+    }
+    RoyalXmlSurface(
+        drawableRes = bgRes,
         onClick = onClick,
         selected = selected,
         focusRequester = focusRequester,
-        shape = RoundedCornerShape(6.dp),
-        focusedBorderWidth = 2.dp,
-        focusedBorderColor = RoyalGoldColors.GoldBright,
-        semanticRole = Role.Button,
         semanticsLabel = channel.title,
-        modifier = Modifier.fillMaxWidth(),
-    ) { focused ->
+        contentAlignment = Alignment.CenterStart,
+        modifier = Modifier
+            .fillMaxWidth()
+            .onFocusChanged { focused = it.isFocused },
+    ) { isFocused, _ ->
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(6.dp))
-                .background(
-                    when {
-                        focused -> RoyalGoldColors.GoldDeep
-                        selected -> Color(0x66704E0F)
-                        else -> Color(0x44000000)
-                    },
-                )
                 .padding(horizontal = 10.dp, vertical = 9.dp),
         ) {
             Text(
                 text = "$index",
-                color = RoyalGoldColors.GoldBright,
-                fontFamily = TvFonts.Body,
+                color = RoyalGoldColors.Yellow,
+                fontFamily = RoyalFonts.Numbers,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.width(30.dp),
+                modifier = Modifier.width(28.dp),
+            )
+            Image(
+                painter = painterResource(id = RoyalFoundationR.drawable.icon_live),
+                contentDescription = null,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.size(16.dp),
             )
             Text(
                 text = channel.title,
-                color = RoyalGoldColors.TextIvory,
-                fontFamily = TvFonts.Body,
+                color = RoyalGoldColors.White,
+                fontFamily = RoyalFonts.Regular,
                 fontSize = 14.sp,
-                fontWeight = if (selected || focused) FontWeight.Bold else FontWeight.Normal,
+                fontWeight = if (selected || isFocused) FontWeight.Bold else FontWeight.Normal,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
@@ -817,31 +809,20 @@ private fun TvLiveSmallActionButton(
     label: String,
     onClick: () -> Unit,
 ) {
-    FocusFrame(
+    RoyalXmlSurface(
+        drawableRes = RoyalFoundationR.drawable.btn_fav_bg_gold,
         onClick = onClick,
-        shape = RoundedCornerShape(8.dp),
-        focusedBorderWidth = 2.dp,
-        focusedBorderColor = RoyalGoldColors.GoldBright,
-        semanticRole = Role.Button,
         semanticsLabel = label,
-    ) { focused ->
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .clip(RoundedCornerShape(8.dp))
-                .background(if (focused) RoyalGoldColors.GoldPrimary else RoyalGoldColors.GoldDeep)
-                .border(1.dp, RoyalGoldColors.ButtonBorder, RoundedCornerShape(8.dp))
-                .padding(horizontal = 12.dp, vertical = 6.dp),
-        ) {
-            Text(
-                text = label,
-                color = if (focused) RoyalGoldColors.ObsidianBg else RoyalGoldColors.TextIvory,
-                fontFamily = TvFonts.Body,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-            )
-        }
+    ) { focused, _ ->
+        Text(
+            text = label,
+            color = RoyalGoldColors.White,
+            fontFamily = RoyalFonts.Regular,
+            fontSize = 12.sp,
+            fontWeight = if (focused) FontWeight.Bold else FontWeight.Normal,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+        )
     }
 }
 
@@ -870,21 +851,19 @@ private fun TvRoyalLiveSortDialog(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .fillMaxSize()
-            .background(RoyalGoldColors.Black50),
+            .background(RoyalGoldColors.Black80),
     ) {
         Column(
             verticalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier
                 .width(420.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(RoyalGoldColors.SurfaceCard)
-                .border(1.5.dp, RoyalGoldColors.GoldPrimary, RoundedCornerShape(12.dp))
+                .royalXmlBackground(RoyalFoundationR.drawable.round_dlg_bg_gold)
                 .padding(18.dp),
         ) {
             Text(
                 text = stringResource(string.feat_royal_live_sort_title),
-                color = RoyalGoldColors.TextMuted,
-                fontFamily = TvFonts.Body,
+                color = RoyalGoldColors.Gray,
+                fontFamily = RoyalFonts.Regular,
                 fontSize = 17.sp,
                 fontWeight = FontWeight.Bold,
             )
@@ -892,39 +871,43 @@ private fun TvRoyalLiveSortDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(1.dp)
-                    .background(RoyalGoldColors.ButtonBorder),
+                    .background(RoyalGoldColors.ButtonColors),
             )
             options.forEachIndexed { index, (option, label) ->
                 val selected = option == pendingOption
-                FocusFrame(
+                var focused by remember { mutableStateOf(false) }
+                val rowBg = when {
+                    focused -> RoyalFoundationR.drawable.live_focus_selector
+                    selected -> RoyalFoundationR.drawable.item_channel_grid_selected_bg_gold
+                    else -> RoyalFoundationR.drawable.channel_fill_bg_gold
+                }
+                RoyalXmlSurface(
+                    drawableRes = rowBg,
                     onClick = { pendingOption = option },
                     selected = selected,
                     focusRequester = if (index == 0) firstFocus else null,
-                    shape = RoundedCornerShape(8.dp),
-                    focusedBorderWidth = 2.dp,
-                    focusedBorderColor = RoyalGoldColors.GoldBright,
-                    semanticRole = Role.Button,
                     semanticsLabel = label,
-                    modifier = Modifier.fillMaxWidth(),
-                ) { focused ->
+                    contentAlignment = Alignment.CenterStart,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onFocusChanged { focused = it.isFocused },
+                ) { _, _ ->
                     Row(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(if (focused || selected) RoyalGoldColors.GoldDeep else Color.Transparent)
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                     ) {
                         Text(
                             text = label,
-                            color = RoyalGoldColors.TextIvory,
-                            fontFamily = TvFonts.Body,
+                            color = RoyalGoldColors.White,
+                            fontFamily = RoyalFonts.Regular,
                             fontSize = 15.sp,
                         )
                         if (selected) {
                             Text(
                                 text = "●",
-                                color = RoyalGoldColors.GoldBright,
+                                color = RoyalGoldColors.Yellow,
                                 fontSize = 14.sp,
                             )
                         }

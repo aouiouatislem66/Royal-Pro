@@ -6,30 +6,29 @@ import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -43,8 +42,12 @@ import com.m3u.business.channel.royal.RoyalCatchUpUiState
 import com.m3u.business.channel.royal.RoyalSearchUiState
 import com.m3u.business.channel.royal.RoyalSportAndCategoryState
 import com.m3u.core.foundation.R as RoyalFoundationR
+import com.m3u.core.foundation.royal.ui.RoyalCrownLogo
+import com.m3u.core.foundation.royal.ui.RoyalFonts
 import com.m3u.core.foundation.royal.ui.RoyalGoldColors
 import com.m3u.core.foundation.royal.ui.RoyalSplashBackdrop
+import com.m3u.core.foundation.royal.ui.RoyalXmlSurface
+import com.m3u.core.foundation.royal.ui.royalXmlBackground
 import com.m3u.data.database.model.Channel
 import com.m3u.i18n.R.string
 import java.text.SimpleDateFormat
@@ -62,47 +65,60 @@ fun SmartphoneRoyalSearchScreen(
 ) {
     BackHandler(enabled = true, onBack = onBack)
 
-    RoyalSplashBackdrop(useHomeBackground = true, applyDimScrim = true) {
+    RoyalSplashBackdrop(
+        useHomeBackground = false,
+        scrimColor = RoyalGoldColors.Black50,
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(RoyalGoldColors.Black50)
-                .padding(14.dp),
+                .padding(horizontal = 16.dp, vertical = 12.dp),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                MobileExtrasPill(stringResource(string.feat_royal_live_back), onBack)
+                RoyalXmlSurface(
+                    drawableRes = RoyalFoundationR.drawable.circle_bg,
+                    onClick = onBack,
+                    focusable = false,
+                    semanticsLabel = stringResource(string.feat_royal_live_back),
+                    modifier = Modifier.size(34.dp),
+                ) { _, _ ->
+                    Image(
+                        painter = painterResource(id = RoyalFoundationR.drawable.image_back_icon),
+                        contentDescription = stringResource(string.feat_royal_live_back),
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier
                         .weight(1f)
                         .height(36.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(RoyalGoldColors.SurfaceCard)
-                        .border(1.dp, RoyalGoldColors.GoldPrimary, RoundedCornerShape(8.dp))
-                        .padding(horizontal = 10.dp),
+                        .royalXmlBackground(RoyalFoundationR.drawable.search_bg_gold)
+                        .padding(horizontal = 12.dp),
                 ) {
-                    Image(
-                        painter = painterResource(id = RoyalFoundationR.drawable.ic_search),
-                        contentDescription = null,
-                        modifier = Modifier.size(15.dp),
-                    )
                     BasicTextField(
                         value = state.query,
                         onValueChange = onQueryChange,
                         singleLine = true,
-                        textStyle = TextStyle(color = RoyalGoldColors.TextIvory, fontSize = 13.sp),
-                        cursorBrush = SolidColor(RoyalGoldColors.GoldBright),
+                        textStyle = TextStyle(
+                            color = RoyalGoldColors.White,
+                            fontSize = 13.sp,
+                            fontFamily = RoyalFonts.Regular,
+                        ),
+                        cursorBrush = SolidColor(RoyalGoldColors.Yellow),
                         decorationBox = { inner ->
                             Box(contentAlignment = Alignment.CenterStart) {
                                 if (state.query.isEmpty()) {
                                     Text(
                                         text = stringResource(string.feat_royal_search_placeholder),
-                                        color = RoyalGoldColors.TextMuted,
+                                        color = RoyalGoldColors.Gray,
+                                        fontFamily = RoyalFonts.Regular,
                                         fontSize = 13.sp,
                                     )
                                 }
@@ -110,6 +126,11 @@ fun SmartphoneRoyalSearchScreen(
                             }
                         },
                         modifier = Modifier.weight(1f),
+                    )
+                    Image(
+                        painter = painterResource(id = RoyalFoundationR.drawable.ic_search),
+                        contentDescription = null,
+                        modifier = Modifier.size(15.dp),
                     )
                 }
             }
@@ -124,7 +145,8 @@ fun SmartphoneRoyalSearchScreen(
                 Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                     Text(
                         text = stringResource(string.feat_royal_search_empty),
-                        color = RoyalGoldColors.TextMuted,
+                        color = RoyalGoldColors.Gray,
+                        fontFamily = RoyalFonts.Regular,
                         fontSize = 13.sp,
                     )
                 }
@@ -175,36 +197,40 @@ private fun MobileSearchSection(
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
             text = "$title (${items.size})",
-            color = RoyalGoldColors.GoldBright,
+            color = RoyalGoldColors.Gray,
+            fontFamily = RoyalFonts.Regular,
             fontSize = 13.sp,
             fontWeight = FontWeight.Bold,
         )
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(items, key = { it.id }) { item ->
-                Column(
-                    modifier = Modifier
-                        .width(160.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(RoyalGoldColors.SurfaceCard)
-                        .border(1.dp, RoyalGoldColors.ButtonBorder, RoundedCornerShape(8.dp))
-                        .clickable { onSelect(item) }
-                        .padding(10.dp),
-                ) {
-                    Text(
-                        text = item.title,
-                        color = RoyalGoldColors.TextIvory,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    Text(
-                        text = item.category.ifBlank { "-" },
-                        color = RoyalGoldColors.TextMuted,
-                        fontSize = 11.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                RoyalXmlSurface(
+                    drawableRes = RoyalFoundationR.drawable.search_item_bg,
+                    onClick = { onSelect(item) },
+                    focusable = false,
+                    semanticsLabel = item.title,
+                    contentAlignment = Alignment.CenterStart,
+                    modifier = Modifier.width(160.dp),
+                ) { _, _ ->
+                    Column(modifier = Modifier.padding(10.dp)) {
+                        Text(
+                            text = item.title,
+                            color = RoyalGoldColors.White,
+                            fontFamily = RoyalFonts.Regular,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = item.category.ifBlank { "-" },
+                            color = RoyalGoldColors.Gray,
+                            fontFamily = RoyalFonts.Regular,
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
         }
@@ -219,63 +245,115 @@ fun SmartphoneRoyalCatchUpScreen(
 ) {
     BackHandler(enabled = true, onBack = onBack)
 
-    RoyalSplashBackdrop(useHomeBackground = true, applyDimScrim = true) {
-        Column(
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier
-                .fillMaxSize()
-                .background(RoyalGoldColors.Black50)
-                .padding(16.dp),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+    RoyalSplashBackdrop(
+        useHomeBackground = false,
+        scrimColor = RoyalGoldColors.Black50,
+    ) {
+        Row(modifier = Modifier.fillMaxSize()) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier
+                    .weight(0.25f)
+                    .fillMaxHeight()
+                    .padding(14.dp),
             ) {
-                MobileExtrasPill(stringResource(string.feat_royal_live_back), onBack)
+                RoyalXmlSurface(
+                    drawableRes = RoyalFoundationR.drawable.circle_bg,
+                    onClick = onBack,
+                    focusable = false,
+                    semanticsLabel = stringResource(string.feat_royal_live_back),
+                    modifier = Modifier.size(34.dp),
+                ) { _, _ ->
+                    Image(
+                        painter = painterResource(id = RoyalFoundationR.drawable.image_back_icon),
+                        contentDescription = stringResource(string.feat_royal_live_back),
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+
+                RoyalCrownLogo(
+                    useAlternateLogo = false,
+                    modifier = Modifier
+                        .width(92.dp)
+                        .height(38.dp),
+                )
+
                 Text(
-                    text = "${stringResource(string.feat_royal_catchup_title)} — ${state.channel?.title.orEmpty()}",
-                    color = RoyalGoldColors.TextIvory,
-                    fontSize = 16.sp,
+                    text = stringResource(string.feat_royal_catchup_title),
+                    color = RoyalGoldColors.Gray,
+                    fontFamily = RoyalFonts.Regular,
+                    fontSize = 12.sp,
+                )
+                Text(
+                    text = state.channel?.title.orEmpty(),
+                    color = RoyalGoldColors.White,
+                    fontFamily = RoyalFonts.Regular,
+                    fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
-            val programme = state.currentProgramme
-            if (programme != null) {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(RoyalGoldColors.SurfaceCard)
-                        .border(1.dp, RoyalGoldColors.GoldPrimary, RoundedCornerShape(10.dp))
-                        .padding(14.dp),
-                ) {
-                    Text(
-                        text = "${formatMobileCatchUpClock(programme.start)} - ${formatMobileCatchUpClock(programme.end)}",
-                        color = RoyalGoldColors.GoldBright,
-                        fontSize = 12.sp,
-                    )
-                    Text(
-                        text = programme.title,
-                        color = RoyalGoldColors.TextIvory,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    if (programme.description.isNotBlank()) {
+
+            Box(
+                modifier = Modifier
+                    .width(1.dp)
+                    .fillMaxHeight()
+                    .background(RoyalGoldColors.Gray),
+            )
+
+            Box(
+                modifier = Modifier
+                    .weight(0.75f)
+                    .fillMaxHeight()
+                    .padding(16.dp),
+            ) {
+                val programme = state.currentProgramme
+                if (programme != null) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .royalXmlBackground(RoyalFoundationR.drawable.item_channel_grid_bg_gold)
+                            .padding(14.dp),
+                    ) {
                         Text(
-                            text = programme.description,
-                            color = RoyalGoldColors.TextMuted,
+                            text = "${formatMobileCatchUpClock(programme.start)} - ${formatMobileCatchUpClock(programme.end)}",
+                            color = RoyalGoldColors.Yellow,
+                            fontFamily = RoyalFonts.Numbers,
                             fontSize = 12.sp,
                         )
+                        Text(
+                            text = programme.title,
+                            color = RoyalGoldColors.White,
+                            fontFamily = RoyalFonts.Regular,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        if (programme.description.isNotBlank()) {
+                            Text(
+                                text = programme.description,
+                                color = RoyalGoldColors.Gray,
+                                fontFamily = RoyalFonts.Regular,
+                                fontSize = 12.sp,
+                            )
+                        }
+                        SmartphoneXmlButton(
+                            label = stringResource(string.feat_royal_vod_play),
+                            drawableRes = RoyalFoundationR.drawable.btn_fav_bg_gold,
+                            emphasized = true,
+                            onClick = onPlayLive,
+                        )
                     }
-                    MobileExtrasPill(stringResource(string.feat_royal_vod_play), onPlayLive)
+                } else {
+                    Text(
+                        text = stringResource(string.feat_royal_catchup_empty),
+                        color = RoyalGoldColors.Gray,
+                        fontFamily = RoyalFonts.Regular,
+                        fontSize = 13.sp,
+                        modifier = Modifier.align(Alignment.Center),
+                    )
                 }
-            } else {
-                Text(
-                    text = stringResource(string.feat_royal_catchup_empty),
-                    color = RoyalGoldColors.TextMuted,
-                    fontSize = 13.sp,
-                )
             }
         }
     }
@@ -290,66 +368,59 @@ fun SmartphoneRoyalSportScreen(
 ) {
     BackHandler(enabled = true, onBack = onBack)
 
-    RoyalSplashBackdrop(useHomeBackground = true, applyDimScrim = true) {
-        Column(
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(RoyalGoldColors.Black)
+            .windowInsetsPadding(WindowInsets.safeDrawing),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier
-                .fillMaxSize()
-                .background(RoyalGoldColors.Black50)
-                .padding(12.dp),
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                MobileExtrasPill(stringResource(string.feat_royal_live_back), onBack)
-                Text(
-                    text = stringResource(string.feat_royal_sport_title),
-                    color = RoyalGoldColors.TextIvory,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.weight(1f),
+            RoyalXmlSurface(
+                drawableRes = RoyalFoundationR.drawable.circle_bg,
+                onClick = onBack,
+                focusable = false,
+                semanticsLabel = stringResource(string.feat_royal_live_back),
+                modifier = Modifier.size(34.dp),
+            ) { _, _ ->
+                Image(
+                    painter = painterResource(id = RoyalFoundationR.drawable.image_back_icon),
+                    contentDescription = stringResource(string.feat_royal_live_back),
+                    modifier = Modifier.size(18.dp),
                 )
-                MobileExtrasPill(stringResource(string.feat_royal_home_live), onOpenLive)
             }
-            Spacer(modifier = Modifier.height(8.dp))
-            AndroidView(
-                factory = { context ->
-                    WebView(context).apply {
-                        settings.javaScriptEnabled = true
-                        settings.domStorageEnabled = true
-                        webViewClient = WebViewClient()
-                        loadUrl(state.sportUrl)
-                    }
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .clip(RoundedCornerShape(8.dp)),
+            Text(
+                text = stringResource(string.feat_royal_sport_title),
+                color = RoyalGoldColors.White,
+                fontFamily = RoyalFonts.Regular,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f),
+            )
+            SmartphoneXmlButton(
+                label = stringResource(string.feat_royal_home_live),
+                drawableRes = RoyalFoundationR.drawable.btn_fav_bg_gold,
+                emphasized = true,
+                onClick = onOpenLive,
             )
         }
-    }
-}
-
-@Composable
-private fun MobileExtrasPill(
-    label: String,
-    onClick: () -> Unit,
-) {
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(RoyalGoldColors.GoldDeep)
-            .border(1.dp, RoyalGoldColors.ButtonBorder, RoundedCornerShape(8.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 6.dp),
-    ) {
-        Text(
-            text = label,
-            color = RoyalGoldColors.TextIvory,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.SemiBold,
+        AndroidView(
+            factory = { context ->
+                WebView(context).apply {
+                    settings.javaScriptEnabled = true
+                    settings.domStorageEnabled = true
+                    webViewClient = WebViewClient()
+                    loadUrl(state.sportUrl)
+                }
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
         )
     }
 }

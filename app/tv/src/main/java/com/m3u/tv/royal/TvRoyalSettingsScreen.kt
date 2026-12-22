@@ -2,9 +2,9 @@ package com.m3u.tv.royal
 
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,8 +18,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -30,15 +32,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -46,16 +49,19 @@ import androidx.tv.material3.Text
 import com.m3u.business.playlist.configuration.royal.RoyalCategoryVisibilityItem
 import com.m3u.business.playlist.configuration.royal.RoyalSettingsUiState
 import com.m3u.core.foundation.R as RoyalFoundationR
+import com.m3u.core.foundation.royal.ui.RoyalFonts
 import com.m3u.core.foundation.royal.ui.RoyalGoldColors
 import com.m3u.core.foundation.royal.ui.RoyalSplashBackdrop
+import com.m3u.core.foundation.royal.ui.RoyalXmlSurface
 import com.m3u.core.foundation.royal.ui.openExternalUrlSafely
+import com.m3u.core.foundation.royal.ui.royalXmlBackground
 import com.m3u.i18n.R.string
-import com.m3u.tv.FocusFrame
-import com.m3u.tv.TvFonts
 
-private data class TvSettingActionRow(
+private data class TvSettingTileItem(
     val title: String,
     val value: String,
+    @DrawableRes val iconRes: Int,
+    val showUpdateBadge: Boolean = false,
     val onClick: () -> Unit,
 )
 
@@ -114,65 +120,78 @@ fun TvRoyalSettingsScreen(
     val enabledText = stringResource(string.feat_royal_settings_enabled)
     val disabledText = stringResource(string.feat_royal_settings_disabled)
 
-    val rows = listOf(
-        TvSettingActionRow(
+    val tiles = listOf(
+        TvSettingTileItem(
             title = stringResource(string.feat_royal_home_change_playlist),
             value = state.activePlaylist?.title.orEmpty().ifBlank { "-" },
+            iconRes = RoyalFoundationR.drawable.image_playlist,
             onClick = onOpenChangePlaylist,
         ),
-        TvSettingActionRow(
+        TvSettingTileItem(
             title = stringResource(string.feat_royal_settings_parent_control),
             value = if (state.settings.parentControlEnabled) enabledText else disabledText,
+            iconRes = RoyalFoundationR.drawable.ic_lock,
             onClick = onOpenParentPin,
         ),
-        TvSettingActionRow(
+        TvSettingTileItem(
             title = stringResource(string.feat_royal_settings_language),
             value = state.settings.languageCode.uppercase(),
+            iconRes = RoyalFoundationR.drawable.image_languange,
             onClick = onCycleLanguage,
         ),
-        TvSettingActionRow(
+        TvSettingTileItem(
             title = stringResource(string.feat_royal_settings_hide_categories),
             value = "${state.activePlaylist?.hiddenCategories?.size ?: 0}",
+            iconRes = RoyalFoundationR.drawable.image_hiding,
             onClick = onOpenHideCategories,
         ),
-        TvSettingActionRow(
+        TvSettingTileItem(
             title = stringResource(string.feat_royal_settings_stream_format),
             value = state.settings.streamFormat.label,
+            iconRes = RoyalFoundationR.drawable.ic_devices,
             onClick = onToggleStreamFormat,
         ),
-        TvSettingActionRow(
+        TvSettingTileItem(
             title = stringResource(string.feat_royal_settings_external_player),
             value = state.settings.externalPlayer.label,
+            iconRes = RoyalFoundationR.drawable.ic_external_player,
             onClick = onToggleExternalPlayer,
         ),
-        TvSettingActionRow(
+        TvSettingTileItem(
             title = stringResource(string.feat_royal_settings_auto_refresh),
             value = if (state.settings.autoRefreshPlaylist) enabledText else disabledText,
+            iconRes = RoyalFoundationR.drawable.ic_auto,
             onClick = onToggleAutoRefresh,
         ),
-        TvSettingActionRow(
+        TvSettingTileItem(
             title = stringResource(string.feat_royal_settings_time_format),
             value = if (state.settings.use24HourTime) "24H" else "12H",
+            iconRes = RoyalFoundationR.drawable.ic_clock_black_24dp,
             onClick = onToggleTimeFormat,
         ),
-        TvSettingActionRow(
+        TvSettingTileItem(
             title = stringResource(string.feat_royal_settings_subtitle),
             value = "${state.settings.subtitleTextSizeSp}sp",
+            iconRes = RoyalFoundationR.drawable.ic_subtitle_color,
             onClick = onOpenSubtitleDialog,
         ),
-        TvSettingActionRow(
+        TvSettingTileItem(
             title = stringResource(string.feat_royal_settings_clear_history),
             value = "",
+            iconRes = RoyalFoundationR.drawable.ic_delete,
             onClick = onClearWatchHistory,
         ),
-        TvSettingActionRow(
+        TvSettingTileItem(
             title = stringResource(string.feat_royal_settings_device_type),
             value = state.settings.deviceFormFactor.name,
+            iconRes = RoyalFoundationR.drawable.ic_devices,
             onClick = onCycleDeviceType,
         ),
-        TvSettingActionRow(
+        TvSettingTileItem(
             title = stringResource(string.feat_royal_settings_update),
             value = "v${state.appVersion}",
+            iconRes = RoyalFoundationR.drawable.ic_update_available,
+            showUpdateBadge = state.apkUpdateLink.isNotBlank(),
             onClick = {
                 val url = state.apkUpdateLink
                 if (url.isNotBlank()) {
@@ -186,116 +205,123 @@ fun TvRoyalSettingsScreen(
 
     RoyalSplashBackdrop(
         useHomeBackground = true,
-        applyDimScrim = true,
+        scrimColor = RoyalGoldColors.Black80,
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(RoyalGoldColors.Black50),
-        ) {
+        Box(modifier = Modifier.fillMaxSize()) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 28.dp, vertical = 20.dp),
+                    .padding(horizontal = 24.dp, vertical = 18.dp),
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        FocusFrame(
-                            onClick = onBack,
-                            shape = RoundedCornerShape(8.dp),
-                            focusedBorderWidth = 2.dp,
-                            focusedBorderColor = RoyalGoldColors.GoldBright,
-                            semanticRole = Role.Button,
-                            semanticsLabel = stringResource(string.feat_royal_live_back),
-                        ) { focused ->
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(if (focused) RoyalGoldColors.GoldDeep else Color(0x66000000)),
-                            ) {
-                                Image(
-                                    painter = painterResource(id = RoyalFoundationR.drawable.image_back_icon),
-                                    contentDescription = stringResource(string.feat_royal_live_back),
-                                    modifier = Modifier.size(22.dp),
-                                )
-                            }
-                        }
-
-                        Text(
-                            text = stringResource(string.feat_royal_settings_title),
-                            color = RoyalGoldColors.TextIvory,
-                            fontFamily = TvFonts.Body,
-                            fontSize = 22.sp,
-                            fontWeight = FontWeight.Bold,
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    RoyalXmlSurface(
+                        drawableRes = RoyalFoundationR.drawable.circle_bg,
+                        onClick = onBack,
+                        semanticsLabel = stringResource(string.feat_royal_live_back),
+                        modifier = Modifier
+                            .size(40.dp)
+                            .align(Alignment.CenterStart),
+                    ) { _, _ ->
+                        Image(
+                            painter = painterResource(id = RoyalFoundationR.drawable.image_back_icon),
+                            contentDescription = stringResource(string.feat_royal_live_back),
+                            modifier = Modifier.size(22.dp),
                         )
                     }
 
                     Text(
-                        text = "${stringResource(string.feat_splash_mac_label)}: ${state.macAddress}   •   ${stringResource(string.feat_splash_device_key_label)}: ${state.deviceKey}",
-                        color = RoyalGoldColors.GoldBright,
-                        fontFamily = TvFonts.Body,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        text = stringResource(string.feat_royal_settings_title),
+                        color = RoyalGoldColors.White,
+                        fontFamily = RoyalFonts.Light,
+                        fontSize = 24.sp,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.align(Alignment.Center),
                     )
                 }
 
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(16.dp))
 
-                LazyColumn(
+                // Matches SettingActivity.smali: GridLayoutManager(this, 4) with item_setting.xml (home_item_bg_gold)
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(4),
                     contentPadding = PaddingValues(vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.weight(1f),
                 ) {
-                    itemsIndexed(rows) { index, row ->
-                        FocusFrame(
-                            onClick = row.onClick,
+                    itemsIndexed(tiles) { index, item ->
+                        RoyalXmlSurface(
+                            drawableRes = RoyalFoundationR.drawable.home_item_bg_gold,
+                            onClick = item.onClick,
                             focusRequester = if (index == 0) firstFocus else null,
-                            shape = RoundedCornerShape(10.dp),
-                            focusedBorderWidth = 3.dp,
-                            focusedBorderColor = RoyalGoldColors.GoldBright,
-                            semanticRole = Role.Button,
-                            semanticsLabel = row.title,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) { focused ->
-                            Row(
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(if (focused) RoyalGoldColors.GoldDeep else RoyalGoldColors.SurfaceCard)
-                                    .border(1.dp, RoyalGoldColors.ButtonBorder, RoundedCornerShape(10.dp))
-                                    .padding(horizontal = 18.dp, vertical = 14.dp),
-                            ) {
-                                Text(
-                                    text = row.title,
-                                    color = RoyalGoldColors.TextIvory,
-                                    fontFamily = TvFonts.Body,
-                                    fontSize = 16.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                                if (row.value.isNotBlank()) {
-                                    Text(
-                                        text = row.value,
-                                        color = RoyalGoldColors.GoldBright,
-                                        fontFamily = TvFonts.Body,
-                                        fontSize = 15.sp,
-                                        fontWeight = FontWeight.Medium,
+                            semanticsLabel = item.title,
+                            contentAlignment = Alignment.CenterStart,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(72.dp),
+                        ) { _, _ ->
+                            Box(modifier = Modifier.fillMaxSize()) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                ) {
+                                    Image(
+                                        painter = painterResource(id = item.iconRes),
+                                        contentDescription = null,
+                                        contentScale = ContentScale.Fit,
+                                        colorFilter = ColorFilter.tint(RoyalGoldColors.White),
+                                        modifier = Modifier.size(24.dp),
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = item.title,
+                                            color = RoyalGoldColors.White,
+                                            fontFamily = RoyalFonts.Regular,
+                                            fontSize = 13.sp,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        if (item.value.isNotBlank()) {
+                                            Text(
+                                                text = item.value,
+                                                color = RoyalGoldColors.Yellow,
+                                                fontFamily = RoyalFonts.Regular,
+                                                fontSize = 11.sp,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    }
+                                }
+                                if (item.showUpdateBadge) {
+                                    Image(
+                                        painter = painterResource(id = RoyalFoundationR.drawable.ic_update_available),
+                                        contentDescription = null,
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .padding(top = 6.dp, end = 8.dp)
+                                            .size(14.dp),
                                     )
                                 }
                             }
                         }
                     }
                 }
+
+                Text(
+                    text = "${stringResource(string.feat_splash_mac_label)}: ${state.macAddress}   •   ${stringResource(string.feat_splash_device_key_label)}: ${state.deviceKey}",
+                    color = RoyalGoldColors.White,
+                    fontFamily = RoyalFonts.Numbers,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 10.dp),
+                )
             }
 
             if (state.showParentPinDialog) {
@@ -346,21 +372,19 @@ private fun TvParentControlDialog(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .fillMaxSize()
-            .background(RoyalGoldColors.Black50),
+            .background(RoyalGoldColors.Black80),
     ) {
         Column(
             verticalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier
                 .width(440.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(RoyalGoldColors.SurfaceCard)
-                .border(1.5.dp, RoyalGoldColors.GoldPrimary, RoundedCornerShape(12.dp))
+                .royalXmlBackground(RoyalFoundationR.drawable.round_dlg_bg_gold)
                 .padding(20.dp),
         ) {
             Text(
                 text = stringResource(string.feat_royal_settings_parent_control),
-                color = RoyalGoldColors.TextIvory,
-                fontFamily = TvFonts.Body,
+                color = RoyalGoldColors.White,
+                fontFamily = RoyalFonts.Regular,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
             )
@@ -371,6 +395,7 @@ private fun TvParentControlDialog(
                     stringResource(string.feat_royal_settings_disabled)
                 },
                 onClick = { pendingEnabled = !pendingEnabled },
+                drawableRes = RoyalFoundationR.drawable.subtitle_setting_bg_gold,
             )
             TvGoldTextField(
                 label = stringResource(string.feat_royal_settings_pin_hint),
@@ -387,11 +412,13 @@ private fun TvParentControlDialog(
                     onClick = { onSave(pendingEnabled, pin) },
                     emphasized = true,
                     focusRequester = saveFocus,
+                    drawableRes = RoyalFoundationR.drawable.btn_fav_bg_gold,
                     modifier = Modifier.weight(1f),
                 )
                 TvGoldActionButton(
                     label = stringResource(string.feat_royal_live_cancel),
                     onClick = onDismiss,
+                    drawableRes = RoyalFoundationR.drawable.btn_fav_bg_gold,
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -426,35 +453,36 @@ private fun TvSubtitleSettingsDialog(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .fillMaxSize()
-            .background(RoyalGoldColors.Black50),
+            .background(RoyalGoldColors.Black80),
     ) {
         Column(
             verticalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier
                 .width(460.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(RoyalGoldColors.SurfaceCard)
-                .border(1.5.dp, RoyalGoldColors.GoldPrimary, RoundedCornerShape(12.dp))
+                .royalXmlBackground(RoyalFoundationR.drawable.round_dlg_bg_gold)
                 .padding(20.dp),
         ) {
             Text(
                 text = stringResource(string.feat_royal_settings_subtitle),
-                color = RoyalGoldColors.TextIvory,
-                fontFamily = TvFonts.Body,
+                color = RoyalGoldColors.White,
+                fontFamily = RoyalFonts.Regular,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
             )
             TvGoldActionButton(
                 label = "${stringResource(string.feat_royal_settings_subtitle_size)}: ${sizeSp}sp",
                 onClick = { sizeSp = if (sizeSp >= 30) 14 else sizeSp + 2 },
+                drawableRes = RoyalFoundationR.drawable.subtitle_setting_bg_gold,
             )
             TvGoldActionButton(
                 label = "${stringResource(string.feat_royal_settings_subtitle_color)}: ${textColors[textColorIdx]}",
                 onClick = { textColorIdx = (textColorIdx + 1) % textColors.size },
+                drawableRes = RoyalFoundationR.drawable.subtitle_setting_bg_gold,
             )
             TvGoldActionButton(
                 label = "${stringResource(string.feat_royal_settings_subtitle_bg)}: ${bgColors[bgColorIdx]}",
                 onClick = { bgColorIdx = (bgColorIdx + 1) % bgColors.size },
+                drawableRes = RoyalFoundationR.drawable.subtitle_setting_bg_gold,
             )
             Row(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -465,11 +493,13 @@ private fun TvSubtitleSettingsDialog(
                     onClick = { onSave(sizeSp, textColors[textColorIdx], bgColors[bgColorIdx]) },
                     emphasized = true,
                     focusRequester = okFocus,
+                    drawableRes = RoyalFoundationR.drawable.btn_fav_bg_gold,
                     modifier = Modifier.weight(1f),
                 )
                 TvGoldActionButton(
                     label = stringResource(string.feat_royal_live_cancel),
                     onClick = onDismiss,
+                    drawableRes = RoyalFoundationR.drawable.btn_fav_bg_gold,
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -492,22 +522,20 @@ private fun TvHideCategoriesDialog(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .fillMaxSize()
-            .background(RoyalGoldColors.Black50),
+            .background(RoyalGoldColors.Black80),
     ) {
         Column(
             verticalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier
                 .width(480.dp)
                 .height(420.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(RoyalGoldColors.SurfaceCard)
-                .border(1.5.dp, RoyalGoldColors.GoldPrimary, RoundedCornerShape(12.dp))
+                .royalXmlBackground(RoyalFoundationR.drawable.round_dlg_bg_gold)
                 .padding(18.dp),
         ) {
             Text(
                 text = stringResource(string.feat_royal_settings_hide_categories),
-                color = RoyalGoldColors.TextIvory,
-                fontFamily = TvFonts.Body,
+                color = RoyalGoldColors.White,
+                fontFamily = RoyalFonts.Regular,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
             )
@@ -516,27 +544,30 @@ private fun TvHideCategoriesDialog(
                 modifier = Modifier.weight(1f),
             ) {
                 itemsIndexed(items) { _, item ->
-                    FocusFrame(
+                    var focused by remember { mutableStateOf(false) }
+                    RoyalXmlSurface(
+                        drawableRes = if (focused) {
+                            RoyalFoundationR.drawable.live_focus_selector
+                        } else {
+                            RoyalFoundationR.drawable.channel_fill_bg_gold
+                        },
                         onClick = { onToggle(item) },
-                        shape = RoundedCornerShape(8.dp),
-                        focusedBorderWidth = 2.dp,
-                        focusedBorderColor = RoyalGoldColors.GoldBright,
-                        semanticRole = Role.Button,
                         semanticsLabel = item.categoryName,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) { focused ->
+                        contentAlignment = Alignment.CenterStart,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .onFocusChanged { focused = it.isFocused },
+                    ) { _, _ ->
                         Row(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(if (focused) RoyalGoldColors.GoldDeep else Color(0x44000000))
                                 .padding(horizontal = 12.dp, vertical = 10.dp),
                         ) {
                             Text(
                                 text = item.categoryName,
-                                color = RoyalGoldColors.TextIvory,
-                                fontFamily = TvFonts.Body,
+                                color = RoyalGoldColors.White,
+                                fontFamily = RoyalFonts.Regular,
                                 fontSize = 14.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -544,8 +575,8 @@ private fun TvHideCategoriesDialog(
                             )
                             Text(
                                 text = if (item.hidden) "HIDDEN" else "VISIBLE",
-                                color = if (item.hidden) RoyalGoldColors.GoldBright else RoyalGoldColors.TextMuted,
-                                fontFamily = TvFonts.Body,
+                                color = if (item.hidden) RoyalGoldColors.Yellow else RoyalGoldColors.Gray,
+                                fontFamily = RoyalFonts.Regular,
                                 fontSize = 12.sp,
                             )
                         }
@@ -557,6 +588,7 @@ private fun TvHideCategoriesDialog(
                 onClick = onDismiss,
                 emphasized = true,
                 focusRequester = closeFocus,
+                drawableRes = RoyalFoundationR.drawable.btn_fav_bg_gold,
             )
         }
     }

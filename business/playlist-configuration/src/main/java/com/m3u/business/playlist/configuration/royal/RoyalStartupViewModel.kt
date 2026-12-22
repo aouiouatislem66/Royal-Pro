@@ -80,7 +80,15 @@ class RoyalStartupViewModel @Inject constructor(
 
             when (authOutcome) {
                 is RoyalAuthOutcome.Failed -> {
-                    routeFromLocalPlaylistsOrChangePlaylist()
+                    _state.update {
+                        it.copy(
+                            progressPercent = 100,
+                            stage = RoyalSplashStage.READY,
+                            statusMessage = "Network Error! Please check your internet connection!",
+                            dialog = RoyalDialogState.None,
+                            routeTarget = null,
+                        )
+                    }
                 }
 
                 is RoyalAuthOutcome.Authenticated -> {
@@ -121,25 +129,21 @@ class RoyalStartupViewModel @Inject constructor(
                         }
 
                         is RoyalSubscriptionDecision.ShowNotice -> {
-                            if (decision.kind == RoyalNoticeKind.NO_PLAYLIST) {
-                                routeFromLocalPlaylistsOrChangePlaylist()
-                            } else {
-                                _state.update {
-                                    it.copy(
-                                        progressPercent = 75,
-                                        dialog = RoyalDialogState.SubscriptionNotice(
-                                            kind = decision.kind,
-                                            title = decision.title,
-                                            description = decision.description,
-                                            macAddress = syncedIdentity.macAddress,
-                                            deviceKey = syncedIdentity.deviceKey,
-                                            canContinue = decision.canContinue,
-                                            isTvLike = syncedIdentity.formFactor.isTvLike,
-                                            websiteUrl = ROYAL_WEBSITE_URL,
-                                            telegramUrl = telegramUrl,
-                                        ),
-                                    )
-                                }
+                            _state.update {
+                                it.copy(
+                                    progressPercent = 75,
+                                    dialog = RoyalDialogState.SubscriptionNotice(
+                                        kind = decision.kind,
+                                        title = decision.title,
+                                        description = decision.description,
+                                        macAddress = syncedIdentity.macAddress,
+                                        deviceKey = syncedIdentity.deviceKey,
+                                        canContinue = decision.canContinue,
+                                        isTvLike = syncedIdentity.formFactor.isTvLike,
+                                        websiteUrl = ROYAL_WEBSITE_URL,
+                                        telegramUrl = telegramUrl,
+                                    ),
+                                )
                             }
                         }
 
@@ -268,7 +272,7 @@ class RoyalStartupViewModel @Inject constructor(
             isAmazon = current.formFactor == RoyalDeviceFormFactor.AMAZON_TV,
         )
         if (entry == null) {
-            routeFromLocalPlaylistsOrChangePlaylist()
+            openChangePlaylist()
             return
         }
 

@@ -18,7 +18,6 @@ import androidx.tv.material3.darkColorScheme
 import com.m3u.core.foundation.royal.debug.RoyalCrashReport
 import com.m3u.core.foundation.royal.debug.RoyalDebugCrashStore
 import com.m3u.core.foundation.royal.ui.EXTRA_ROYAL_SHOW_CRASH_GUARD
-import com.m3u.core.foundation.royal.ui.EXTRA_ROYAL_SKIP_SPLASH
 import com.m3u.core.foundation.royal.ui.RoyalDebugCrashGuardScreen
 import com.m3u.core.foundation.royal.ui.enforceRoyalLandscape
 import com.m3u.core.foundation.royal.ui.exitApplicationCleanly
@@ -27,15 +26,11 @@ import dagger.hilt.android.AndroidEntryPoint
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
-    private var skipSplash by mutableStateOf(false)
     private var pendingCrash by mutableStateOf<RoyalCrashReport?>(null)
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if (intent.getBooleanExtra(EXTRA_ROYAL_SKIP_SPLASH, false)) {
-            skipSplash = true
-        }
         if (BuildConfig.DEBUG && intent.getBooleanExtra(EXTRA_ROYAL_SHOW_CRASH_GUARD, false)) {
             pendingCrash = RoyalDebugCrashStore.readPendingCrash(this)
         }
@@ -43,7 +38,6 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enforceRoyalLandscape(this)
-        skipSplash = intent?.getBooleanExtra(EXTRA_ROYAL_SKIP_SPLASH, false) == true
         if (BuildConfig.DEBUG) {
             pendingCrash = RoyalDebugCrashStore.readPendingCrash(this)
         }
@@ -74,7 +68,6 @@ class MainActivity : ComponentActivity() {
                             onContinueToSplash = {
                                 RoyalDebugCrashStore.clearPendingCrash(this@MainActivity)
                                 pendingCrash = null
-                                skipSplash = false
                             },
                             onContinueToChangePlaylist = {
                                 RoyalDebugCrashStore.clearPendingCrash(this@MainActivity)
@@ -89,7 +82,7 @@ class MainActivity : ComponentActivity() {
                             },
                         )
                     } else {
-                        TvRoyalRoot(skipSplash = skipSplash)
+                        TvRoyalRoot(skipSplash = false)
                     }
                 }
             }

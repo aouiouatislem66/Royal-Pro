@@ -43,7 +43,7 @@ fun TvRoyalRoot(
     skipSplash: Boolean,
 ) {
     val context = LocalContext.current
-    var enteredHome by remember(skipSplash) { mutableStateOf(skipSplash) }
+    var enteredHome by remember { mutableStateOf(false) }
     var destination by remember { mutableStateOf(TvRoyalDestination.HOME) }
     var activeStalkerConfig by remember { mutableStateOf<StalkerPortalConfig?>(null) }
 
@@ -302,7 +302,7 @@ fun TvRoyalRoot(
         onOpenWebsite = { url -> openExternalUrlSafely(context, url) },
         onOpenTelegram = { url -> openExternalUrlSafely(context, url) },
         onManagePlaylists = startupViewModel::openChangePlaylist,
-        onContinueOffline = startupViewModel::continueOfflineToHome,
+        onContinueOffline = startupViewModel::openChangePlaylist,
         onExitApp = {
             (context as? Activity)?.let(::exitApplicationCleanly)
         },

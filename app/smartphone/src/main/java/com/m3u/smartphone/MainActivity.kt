@@ -16,7 +16,6 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import com.m3u.core.foundation.royal.debug.RoyalCrashReport
 import com.m3u.core.foundation.royal.debug.RoyalDebugCrashStore
 import com.m3u.core.foundation.royal.ui.EXTRA_ROYAL_SHOW_CRASH_GUARD
-import com.m3u.core.foundation.royal.ui.EXTRA_ROYAL_SKIP_SPLASH
 import com.m3u.core.foundation.royal.ui.RoyalDebugCrashGuardScreen
 import com.m3u.core.foundation.royal.ui.enforceRoyalLandscape
 import com.m3u.core.foundation.royal.ui.exitApplicationCleanly
@@ -31,7 +30,6 @@ class MainActivity : AppCompatActivity() {
     private val viewModel: AppViewModel by viewModels()
 
     private val helper: Helper = Helper(this)
-    private var skipSplash by mutableStateOf(false)
     private var pendingCrash by mutableStateOf<RoyalCrashReport?>(null)
 
     override fun onResume() {
@@ -47,9 +45,6 @@ class MainActivity : AppCompatActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if (intent.getBooleanExtra(EXTRA_ROYAL_SKIP_SPLASH, false)) {
-            skipSplash = true
-        }
         if (BuildConfig.DEBUG && intent.getBooleanExtra(EXTRA_ROYAL_SHOW_CRASH_GUARD, false)) {
             pendingCrash = RoyalDebugCrashStore.readPendingCrash(this)
         }
@@ -62,7 +57,6 @@ class MainActivity : AppCompatActivity() {
             navigationBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
         )
         enforceRoyalLandscape(this)
-        skipSplash = intent?.getBooleanExtra(EXTRA_ROYAL_SKIP_SPLASH, false) == true
         if (BuildConfig.DEBUG) {
             pendingCrash = RoyalDebugCrashStore.readPendingCrash(this)
         }
@@ -75,7 +69,6 @@ class MainActivity : AppCompatActivity() {
                     onContinueToSplash = {
                         RoyalDebugCrashStore.clearPendingCrash(this@MainActivity)
                         pendingCrash = null
-                        skipSplash = false
                     },
                     onContinueToChangePlaylist = {
                         RoyalDebugCrashStore.clearPendingCrash(this@MainActivity)
@@ -93,7 +86,7 @@ class MainActivity : AppCompatActivity() {
                 Toolkit(helper = helper, alwaysUseDarkTheme = true) {
                     SmartphoneRoyalRoot(
                         appViewModel = viewModel,
-                        skipSplash = skipSplash,
+                        skipSplash = false,
                     )
                 }
             }

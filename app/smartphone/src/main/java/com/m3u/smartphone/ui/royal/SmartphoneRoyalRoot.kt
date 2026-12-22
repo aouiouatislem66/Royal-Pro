@@ -45,7 +45,7 @@ fun SmartphoneRoyalRoot(
     skipSplash: Boolean,
 ) {
     val context = LocalContext.current
-    var enteredHome by remember(skipSplash) { mutableStateOf(skipSplash) }
+    var enteredHome by remember { mutableStateOf(false) }
     var destination by remember { mutableStateOf(SmartphoneRoyalDestination.HOME) }
     var activeStalkerConfig by remember { mutableStateOf<StalkerPortalConfig?>(null) }
 
@@ -304,7 +304,7 @@ fun SmartphoneRoyalRoot(
         onOpenWebsite = { url -> openExternalUrlSafely(context, url) },
         onOpenTelegram = { url -> openExternalUrlSafely(context, url) },
         onManagePlaylists = startupViewModel::openChangePlaylist,
-        onContinueOffline = startupViewModel::continueOfflineToHome,
+        onContinueOffline = startupViewModel::openChangePlaylist,
         onExitApp = {
             (context as? Activity)?.let(::exitApplicationCleanly)
         },

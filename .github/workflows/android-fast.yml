@@ -65,7 +65,7 @@ jobs:
             testing/extension-reference/build/outputs/apk/debug/*.apk
 
       - name: Upload To Telegram
-        if: secrets.BOT_TOKEN != '' && secrets.CHAT_ID != ''
+        if: vars.TELEGRAM_UPLOAD_ENABLED == 'true'
         uses: xireiki/channel-post@890c1d09635ae629aeffbed4f9716a5473eac896 # v1.0.10
         with:
           bot_token: ${{ secrets.BOT_TOKEN }}

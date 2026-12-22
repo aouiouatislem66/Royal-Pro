@@ -54,6 +54,38 @@ data class RoyalUrlEntry(
     val isProtected: String = "0",
 )
 
+enum class RoyalPlaylistOrigin(val storageValue: String) {
+    PANEL("panel"),
+    LOCAL("local"),
+    ;
+
+    companion object {
+        fun fromStorageValue(value: String?): RoyalPlaylistOrigin? =
+            entries.firstOrNull { it.storageValue.equals(value, ignoreCase = true) }
+    }
+}
+
+@Immutable
+data class RoyalActivePlaylistSelection(
+    val origin: RoyalPlaylistOrigin,
+    val playlistId: String,
+    val playlistUrl: String,
+    val title: String,
+    val selectedIndex: Int = 0,
+    val sourceId: String = "",
+)
+
+@Immutable
+data class RoyalPanelPlaylistBinding(
+    val bindingKey: String,
+    val panelId: String,
+    val rawUrl: String,
+    val macAddress: String,
+    val roomPlaylistUrl: String,
+    val credentialFingerprint: String,
+    val lastSyncedEpochSeconds: Long,
+)
+
 @Immutable
 data class AndroidTestingModel(
     val isIbo: Boolean = false,

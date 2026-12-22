@@ -7,17 +7,22 @@ import com.m3u.core.foundation.royal.AppInfoModel
 import com.m3u.core.foundation.royal.ROYAL_APP_VERSION
 import com.m3u.core.foundation.royal.ROYAL_DEFAULT_SPORT_URL
 import com.m3u.core.foundation.royal.ROYAL_DEFAULT_SUBTITLE_URL
+import com.m3u.core.foundation.royal.RoyalActivePlaylistSelection
 import com.m3u.core.foundation.royal.RoyalAuthResponse
 import com.m3u.core.foundation.royal.RoyalDeviceFormFactor
 import com.m3u.core.foundation.royal.RoyalDeviceIdentity
 import com.m3u.core.foundation.royal.RoyalExternalPlayerOption
 import com.m3u.core.foundation.royal.RoyalJsonParser
+import com.m3u.core.foundation.royal.RoyalPanelPlaylistBinding
+import com.m3u.core.foundation.royal.RoyalPlaylistOrigin
 import com.m3u.core.foundation.royal.RoyalResumePoint
 import com.m3u.core.foundation.royal.RoyalServerNotice
 import com.m3u.core.foundation.royal.RoyalSettingsState
 import com.m3u.core.foundation.royal.RoyalStreamFormat
+import com.m3u.core.foundation.royal.RoyalUrlClassifier
 import com.m3u.core.foundation.royal.StalkerPortalConfig
 import com.m3u.core.foundation.royal.WordModels
+import com.m3u.data.database.model.Playlist
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.nio.charset.StandardCharsets
@@ -43,6 +48,9 @@ class RoyalPreferencesStore @Inject constructor(
 
     private val _settingsFlow = MutableStateFlow(readSettingsState())
     val settingsFlow: StateFlow<RoyalSettingsState> = _settingsFlow.asStateFlow()
+
+    private val _activePlaylistFlow = MutableStateFlow(readActivePlaylistSelection())
+    val activePlaylistFlow: StateFlow<RoyalActivePlaylistSelection?> = _activePlaylistFlow.asStateFlow()
 
     fun ensureDeviceIdentity(): RoyalDeviceIdentity =
         resolveOrCreateDeviceIdentity().also { identity ->
@@ -240,6 +248,97 @@ class RoyalPreferencesStore @Inject constructor(
 
     fun getActiveSourceId(): String = prefs.getString(KEY_USER_ID, "").orEmpty()
 
+    fun saveActivePlaylistSelection(selection: RoyalActivePlaylistSelection) {
+        val cleanUrl = selection.playlistUrl.trim()
+        val cleanId = selection.playlistId.trim()
+        val cleanTitle = selection.title.trim()
+        val cleanSourceId = selection.sourceId.trim().ifEmpty {
+            if (cleanUrl.isNotEmpty()) RoyalUrlClassifier.computeSourceId(cleanUrl) else ""
+        }
+        val normalized = selection.copy(
+            playlistId = cleanId,
+            playlistUrl = cleanUrl,
+            title = cleanTitle,
+            selectedIndex = selection.selectedIndex.coerceAtLeast(0),
+            sourceId = cleanSourceId,
+        )
+        prefs.edit {
+            putString(KEY_ACTIVE_PLAYLIST_ORIGIN, normalized.origin.storageValue)
+            putString(KEY_ACTIVE_PLAYLIST_ID, normalized.playlistId)
+            putString(KEY_ACTIVE_PLAYLIST_URL, normalized.playlistUrl)
+            putString(KEY_ACTIVE_PLAYLIST_TITLE, normalized.title)
+            if (normalized.origin == RoyalPlaylistOrigin.PANEL) {
+                putInt(KEY_SELECTED_PLAYLIST_INDEX, normalized.selectedIndex)
+            }
+            if (normalized.sourceId.isNotEmpty()) {
+                putString(KEY_USER_ID, normalized.sourceId)
+            }
+        }
+        _activePlaylistFlow.value = normalized
+    }
+
+    fun readActivePlaylistSelection(): RoyalActivePlaylistSelection? {
+        val origin = RoyalPlaylistOrigin.fromStorageValue(
+            prefs.getString(KEY_ACTIVE_PLAYLIST_ORIGIN, null),
+        ) ?: return null
+        val url = prefs.getString(KEY_ACTIVE_PLAYLIST_URL, null)?.trim().orEmpty()
+        val id = prefs.getString(KEY_ACTIVE_PLAYLIST_ID, null)?.trim().orEmpty()
+        if (url.isEmpty() && id.isEmpty()) return null
+        return RoyalActivePlaylistSelection(
+            origin = origin,
+            playlistId = id,
+            playlistUrl = url,
+            title = prefs.getString(KEY_ACTIVE_PLAYLIST_TITLE, null)?.trim().orEmpty(),
+            selectedIndex = getSelectedPlaylistIndex(),
+            sourceId = getActiveSourceId(),
+        )
+    }
+
+    fun resolveActivePlaylist(playlists: List<Playlist>): Playlist? {
+        if (playlists.isEmpty()) return null
+        val active = readActivePlaylistSelection()
+        if (active != null) {
+            if (active.playlistUrl.isNotBlank()) {
+                playlists.firstOrNull { it.url == active.playlistUrl }?.let { return it }
+            }
+            if (active.sourceId.isNotBlank()) {
+                playlists.firstOrNull {
+                    RoyalUrlClassifier.computeSourceId(it.url).equals(active.sourceId, ignoreCase = true)
+                }?.let { return it }
+            }
+            if (active.title.isNotBlank()) {
+                playlists.firstOrNull {
+                    it.title.equals(active.title, ignoreCase = true)
+                }?.let { return it }
+            }
+        }
+        val selectedIndex = getSelectedPlaylistIndex()
+        return playlists.getOrNull(selectedIndex) ?: playlists.firstOrNull()
+    }
+
+    fun readAllPanelPlaylistBindings(): List<RoyalPanelPlaylistBinding> =
+        RoyalJsonParser.decodePanelBindings(prefs.getString(KEY_PANEL_PLAYLIST_BINDINGS, null))
+
+    fun readPanelPlaylistBinding(bindingKey: String): RoyalPanelPlaylistBinding? =
+        readAllPanelPlaylistBindings().firstOrNull { it.bindingKey == bindingKey }
+
+    fun savePanelPlaylistBinding(binding: RoyalPanelPlaylistBinding) {
+        val updated = readAllPanelPlaylistBindings()
+            .filterNot { it.bindingKey == binding.bindingKey } + binding
+        prefs.edit {
+            putString(KEY_PANEL_PLAYLIST_BINDINGS, RoyalJsonParser.encodePanelBindings(updated))
+        }
+    }
+
+    fun isPanelBindingFresh(
+        binding: RoyalPanelPlaylistBinding,
+        maxAgeSeconds: Long = DEFAULT_PLAYLIST_CACHE_TTL_SECONDS,
+        nowSeconds: Long = System.currentTimeMillis() / 1_000L,
+    ): Boolean {
+        if (binding.lastSyncedEpochSeconds <= 0L) return false
+        return (nowSeconds - binding.lastSyncedEpochSeconds) in 0L..maxAgeSeconds
+    }
+
     fun markPlaylistSynced(epochSeconds: Long = System.currentTimeMillis() / 1_000L) {
         prefs.edit { putLong(KEY_LAST_PLAYLIST_DATE, epochSeconds) }
     }
@@ -364,6 +463,11 @@ class RoyalPreferencesStore @Inject constructor(
         const val KEY_SUBTITLE_BG_COLOR = "subtitle_bg_color"
         const val KEY_SPORT_URL = "sport_url"
         const val KEY_RESUME_PREFIX = "resume_point_"
+        const val KEY_ACTIVE_PLAYLIST_ORIGIN = "active_playlist_origin"
+        const val KEY_ACTIVE_PLAYLIST_ID = "active_playlist_id"
+        const val KEY_ACTIVE_PLAYLIST_URL = "active_playlist_url"
+        const val KEY_ACTIVE_PLAYLIST_TITLE = "active_playlist_title"
+        const val KEY_PANEL_PLAYLIST_BINDINGS = "panel_playlist_bindings_json"
 
         private const val DEFAULT_PLAYLIST_CACHE_TTL_SECONDS = 6L * 3_600L
     }

@@ -132,4 +132,22 @@ class RoyalJsonParserTest {
         assertTrue(runCatching { RoyalJsonParser.parseAuthResponse("""{"error":"forbidden"}""") }.isFailure)
         assertTrue(runCatching { RoyalJsonParser.parseAuthResponse("""{"data":"   "}""") }.isFailure)
     }
+
+    @Test
+    fun `encode and decode panel playlist bindings round trips`() {
+        val bindings = listOf(
+            RoyalPanelPlaylistBinding(
+                bindingKey = "panel|12|02:aa:bb:cc:dd:ee",
+                panelId = "12",
+                rawUrl = "http://panel.example:8080/get.php?username=u&password=p",
+                macAddress = "02:AA:BB:CC:DD:EE",
+                roomPlaylistUrl = "http://panel.example:8080/player_api.php?username=u&password=p&type=live",
+                credentialFingerprint = "xtream|http://panel.example:8080|u|p",
+                lastSyncedEpochSeconds = 1_766_000_000L,
+            ),
+        )
+        val encoded = RoyalJsonParser.encodePanelBindings(bindings)
+        val decoded = RoyalJsonParser.decodePanelBindings(encoded)
+        assertEquals(bindings, decoded)
+    }
 }

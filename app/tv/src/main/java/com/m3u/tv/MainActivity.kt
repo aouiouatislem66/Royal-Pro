@@ -45,7 +45,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enforceRoyalLandscape(this)
-        val fromChangePlaylist = savedInstanceState == null &&
+        val isLauncherIntent = intent?.action == Intent.ACTION_MAIN
+        val fromChangePlaylist = !isLauncherIntent &&
+            savedInstanceState == null &&
             intent?.getBooleanExtra(EXTRA_ROYAL_SKIP_SPLASH, false) == true
         if (fromChangePlaylist) {
             intent?.removeExtra(EXTRA_ROYAL_SKIP_SPLASH)
@@ -53,7 +55,7 @@ class MainActivity : ComponentActivity() {
         skipSplash = fromChangePlaylist
         Log.d(
             "RoyalStartup",
-            "onCreate variant=tv skipSplash=$skipSplash ts=${System.currentTimeMillis()}",
+            "onCreate variant=tv action=${intent?.action} skipSplash=$skipSplash ts=${System.currentTimeMillis()}",
         )
         if (BuildConfig.DEBUG) {
             pendingCrash = RoyalDebugCrashStore.readPendingCrash(this)

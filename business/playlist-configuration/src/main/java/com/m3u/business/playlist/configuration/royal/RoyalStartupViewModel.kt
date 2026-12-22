@@ -7,8 +7,10 @@ import com.m3u.core.foundation.royal.AppInfoModel
 import com.m3u.core.foundation.royal.ROYAL_TELEGRAM_URL
 import com.m3u.core.foundation.royal.ROYAL_WEBSITE_URL
 import com.m3u.core.foundation.royal.ROYAL_WHATSAPP_URL
+import com.m3u.core.foundation.royal.RoyalActivePlaylistSelection
 import com.m3u.core.foundation.royal.RoyalBanLocalizedCopy
 import com.m3u.core.foundation.royal.RoyalDeviceFormFactor
+import com.m3u.core.foundation.royal.RoyalPlaylistOrigin
 import com.m3u.core.foundation.royal.RoyalUrlClassifier
 import com.m3u.core.foundation.royal.StalkerPortalConfig
 import com.m3u.data.royal.RoyalAuthOutcome
@@ -194,6 +196,14 @@ class RoyalStartupViewModel @Inject constructor(
                 }
 
                 is RoyalSubscriptionDecision.ShowNotice -> {
+                    val savedLocalSelection = preferencesStore.readActivePlaylistSelection()
+                        ?.takeIf { it.origin == RoyalPlaylistOrigin.LOCAL }
+                    if (decision.kind == RoyalNoticeKind.NO_PLAYLIST && savedLocalSelection != null) {
+                        val routedLocally = tryRouteSavedLocalSelection(savedLocalSelection)
+                        if (routedLocally) {
+                            return@launch
+                        }
+                    }
                     _state.update { current ->
                         current.copy(
                             progressPercent = 75,
@@ -335,9 +345,17 @@ class RoyalStartupViewModel @Inject constructor(
             )
         }
 
+        // Preserve locally added / selected playlist across restarts without panel sync overwriting it.
+        val savedLocalSelection = preferencesStore.readActivePlaylistSelection()
+            ?.takeIf { it.origin == RoyalPlaylistOrigin.LOCAL }
+        if (savedLocalSelection != null && tryRouteSavedLocalSelection(savedLocalSelection)) {
+            return
+        }
+
+        val selectedIndex = preferencesStore.getSelectedPlaylistIndex()
         val entry = RoyalSubscriptionEvaluator.resolveAutoRouteEntry(
             appInfo = appInfo,
-            selectedIndex = preferencesStore.getSelectedPlaylistIndex(),
+            selectedIndex = selectedIndex,
             isAmazon = current.formFactor == RoyalDeviceFormFactor.AMAZON_TV,
         )
         if (entry == null) {
@@ -352,7 +370,11 @@ class RoyalStartupViewModel @Inject constructor(
         var callbackSuccess: Boolean? = null
         val result = syncCoordinator.syncAndPrepareTarget(
             target = target,
-            forceRefresh = true,
+            forceRefresh = false,
+            panelEntryId = entry.id,
+            macAddress = current.macAddress,
+            origin = RoyalPlaylistOrigin.PANEL,
+            selectedIndex = selectedIndex,
             onChannelCount = { count ->
                 _state.update { state ->
                     state.copy(
@@ -367,10 +389,15 @@ class RoyalStartupViewModel @Inject constructor(
         )
         val loadedOk = callbackSuccess == true && result !is RoyalSyncResult.Failed
         when {
-            loadedOk && result is RoyalSyncResult.RoutedToHome -> onPlaylistLoaded(success = true)
+            loadedOk && result is RoyalSyncResult.RoutedToHome -> onPlaylistLoaded(
+                success = true,
+                fromCache = result.fromCache,
+            )
+
             loadedOk && result is RoyalSyncResult.RoutedToStalker -> onPlaylistLoaded(
                 success = true,
                 stalkerConfig = result.config,
+                fromCache = result.fromCache,
             )
 
             else -> onPlaylistLoaded(
@@ -380,20 +407,55 @@ class RoyalStartupViewModel @Inject constructor(
         }
     }
 
+    private suspend fun tryRouteSavedLocalSelection(
+        selection: RoyalActivePlaylistSelection,
+    ): Boolean {
+        _state.update {
+            it.copy(
+                progressPercent = 82,
+                stage = RoyalSplashStage.SYNC,
+                isLoaderVisible = true,
+            )
+        }
+        var callbackSuccess: Boolean? = null
+        val result = syncCoordinator.validateLocalSelection(
+            selection = selection,
+            onPlaylistLoaded = { success -> callbackSuccess = success },
+        )
+        val loadedOk = callbackSuccess == true && result !is RoyalSyncResult.Failed
+        return when {
+            loadedOk && result is RoyalSyncResult.RoutedToHome -> {
+                onPlaylistLoaded(success = true, fromCache = true)
+                true
+            }
+
+            loadedOk && result is RoyalSyncResult.RoutedToStalker -> {
+                onPlaylistLoaded(success = true, stalkerConfig = result.config, fromCache = true)
+                true
+            }
+
+            else -> false
+        }
+    }
+
     private fun onPlaylistLoaded(
         success: Boolean,
         stalkerConfig: StalkerPortalConfig? = null,
+        fromCache: Boolean = false,
         failureMessage: String? = null,
     ) {
         if (success) {
-            preferencesStore.markPlaylistSynced(System.currentTimeMillis() / 1_000L)
+            if (!fromCache) {
+                preferencesStore.markPlaylistSynced(System.currentTimeMillis() / 1_000L)
+            }
             val destination = if (stalkerConfig != null) {
                 RoyalRouteTarget.StalkerPortal(stalkerConfig)
             } else {
                 RoyalRouteTarget.MainHome
             }
             logStartup(
-                "route_target elapsedMs=${elapsedSinceStartMs()} target=${destination::class.java.simpleName} success=true",
+                "route_target elapsedMs=${elapsedSinceStartMs()} target=${destination::class.java.simpleName} " +
+                    "success=true fromCache=$fromCache",
             )
             _state.update { current ->
                 current.copy(

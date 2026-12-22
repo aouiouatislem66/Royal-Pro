@@ -118,6 +118,45 @@ object RoyalJsonParser {
         }.getOrNull()
     }
 
+    fun encodePanelBindings(bindings: List<RoyalPanelPlaylistBinding>): String = buildJsonArray {
+        bindings.forEach { binding ->
+            add(
+                buildJsonObject {
+                    put("binding_key", binding.bindingKey)
+                    put("panel_id", binding.panelId)
+                    put("raw_url", binding.rawUrl)
+                    put("mac_address", binding.macAddress)
+                    put("room_playlist_url", binding.roomPlaylistUrl)
+                    put("credential_fingerprint", binding.credentialFingerprint)
+                    put("last_synced_epoch_seconds", binding.lastSyncedEpochSeconds)
+                },
+            )
+        }
+    }.toString()
+
+    fun decodePanelBindings(rawJson: String?): List<RoyalPanelPlaylistBinding> {
+        if (rawJson.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val array = json.parseToJsonElement(rawJson) as? JsonArray ?: return emptyList()
+            array.mapNotNull { element ->
+                val obj = element as? JsonObject ?: return@mapNotNull null
+                val key = obj.optString("binding_key", "").trim()
+                val roomUrl = obj.optString("room_playlist_url", "").trim()
+                if (key.isEmpty() || roomUrl.isEmpty()) return@mapNotNull null
+                RoyalPanelPlaylistBinding(
+                    bindingKey = key,
+                    panelId = obj.optString("panel_id", ""),
+                    rawUrl = obj.optString("raw_url", ""),
+                    macAddress = obj.optString("mac_address", ""),
+                    roomPlaylistUrl = roomUrl,
+                    credentialFingerprint = obj.optString("credential_fingerprint", ""),
+                    lastSyncedEpochSeconds = obj.optString("last_synced_epoch_seconds", "0")
+                        .toLongOrNull() ?: 0L,
+                )
+            }
+        }.getOrDefault(emptyList())
+    }
+
     fun parseLanguages(rawJson: String?): List<LanguageModel> {
         if (rawJson.isNullOrBlank()) return emptyList()
         return runCatching {

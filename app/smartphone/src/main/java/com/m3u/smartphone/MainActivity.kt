@@ -64,7 +64,9 @@ class MainActivity : AppCompatActivity() {
             navigationBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
         )
         enforceRoyalLandscape(this)
-        val fromChangePlaylist = savedInstanceState == null &&
+        val isLauncherIntent = intent?.action == Intent.ACTION_MAIN
+        val fromChangePlaylist = !isLauncherIntent &&
+            savedInstanceState == null &&
             intent?.getBooleanExtra(EXTRA_ROYAL_SKIP_SPLASH, false) == true
         if (fromChangePlaylist) {
             intent?.removeExtra(EXTRA_ROYAL_SKIP_SPLASH)
@@ -72,7 +74,7 @@ class MainActivity : AppCompatActivity() {
         skipSplash = fromChangePlaylist
         Log.d(
             "RoyalStartup",
-            "onCreate variant=smartphone skipSplash=$skipSplash ts=${System.currentTimeMillis()}",
+            "onCreate variant=smartphone action=${intent?.action} skipSplash=$skipSplash ts=${System.currentTimeMillis()}",
         )
         if (BuildConfig.DEBUG) {
             pendingCrash = RoyalDebugCrashStore.readPendingCrash(this)

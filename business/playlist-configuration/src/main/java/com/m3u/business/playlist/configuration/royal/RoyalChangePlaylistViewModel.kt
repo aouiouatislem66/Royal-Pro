@@ -3,7 +3,9 @@ package com.m3u.business.playlist.configuration.royal
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.m3u.core.foundation.royal.ROYAL_TELEGRAM_URL
+import com.m3u.core.foundation.royal.RoyalActivePlaylistSelection
 import com.m3u.core.foundation.royal.RoyalBanLocalizedCopy
+import com.m3u.core.foundation.royal.RoyalPlaylistOrigin
 import com.m3u.core.foundation.royal.RoyalPlaylistTarget
 import com.m3u.core.foundation.royal.RoyalUrlClassifier
 import com.m3u.core.foundation.royal.RoyalUrlEntry
@@ -132,7 +134,14 @@ class RoyalChangePlaylistViewModel @Inject constructor(
         viewModelScope.launch {
             val target = RoyalUrlClassifier.classify(entry, fallbackMac = current.macAddress)
             handleSyncResult(
-                syncCoordinator.syncAndPrepareTarget(target = target, forceRefresh = true),
+                syncCoordinator.syncAndPrepareTarget(
+                    target = target,
+                    forceRefresh = false,
+                    panelEntryId = entry.id,
+                    macAddress = current.macAddress,
+                    origin = RoyalPlaylistOrigin.PANEL,
+                    selectedIndex = index,
+                ),
             )
         }
     }
@@ -140,10 +149,21 @@ class RoyalChangePlaylistViewModel @Inject constructor(
     fun openLocalPlaylist(playlist: Playlist) {
         viewModelScope.launch {
             stalkerPortalGateway.clearPortal()
+            val sourceId = RoyalUrlClassifier.computeSourceId(playlist.url)
             preferencesStore.updateActiveSourceMeta(
                 serverUrl = playlist.url,
                 isM3u = true,
-                sourceId = RoyalUrlClassifier.computeSourceId(playlist.url),
+                sourceId = sourceId,
+            )
+            preferencesStore.saveActivePlaylistSelection(
+                RoyalActivePlaylistSelection(
+                    origin = RoyalPlaylistOrigin.LOCAL,
+                    playlistId = "local:$sourceId",
+                    playlistUrl = playlist.url,
+                    title = playlist.title,
+                    selectedIndex = preferencesStore.getSelectedPlaylistIndex(),
+                    sourceId = sourceId,
+                ),
             )
             _state.update { it.copy(navigationTarget = RoyalRouteTarget.MainHome) }
         }
@@ -217,7 +237,12 @@ class RoyalChangePlaylistViewModel @Inject constructor(
         viewModelScope.launch {
             _state.update { it.copy(isBusy = true, errorMessage = null) }
             handleSyncResult(
-                syncCoordinator.syncAndPrepareTarget(target = target, forceRefresh = true),
+                syncCoordinator.syncAndPrepareTarget(
+                    target = target,
+                    forceRefresh = true,
+                    macAddress = fallbackMac,
+                    origin = RoyalPlaylistOrigin.LOCAL,
+                ),
             )
         }
     }

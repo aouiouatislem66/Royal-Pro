@@ -1,6 +1,9 @@
 package com.m3u.data.royal
 
 import android.util.Log
+import com.m3u.core.foundation.royal.RoyalActivePlaylistSelection
+import com.m3u.core.foundation.royal.RoyalPanelPlaylistBinding
+import com.m3u.core.foundation.royal.RoyalPlaylistOrigin
 import com.m3u.core.foundation.royal.RoyalPlaylistTarget
 import com.m3u.core.foundation.royal.RoyalUrlClassifier
 import com.m3u.core.foundation.royal.StalkerPortalConfig
@@ -21,8 +24,16 @@ import okhttp3.Request
 import timber.log.Timber
 
 sealed interface RoyalSyncResult {
-    data object RoutedToHome : RoyalSyncResult
-    data class RoutedToStalker(val config: StalkerPortalConfig) : RoyalSyncResult
+    data class RoutedToHome(
+        val playlistUrl: String = "",
+        val fromCache: Boolean = false,
+    ) : RoyalSyncResult
+
+    data class RoutedToStalker(
+        val config: StalkerPortalConfig,
+        val fromCache: Boolean = false,
+    ) : RoyalSyncResult
+
     data class Failed(val message: String) : RoyalSyncResult
 }
 
@@ -43,21 +54,46 @@ class RoyalPlaylistSyncCoordinator @Inject constructor(
 
     suspend fun syncAndPrepareTarget(
         target: RoyalPlaylistTarget,
-        forceRefresh: Boolean = true,
+        forceRefresh: Boolean = false,
+        panelEntryId: String? = null,
+        macAddress: String = "",
+        origin: RoyalPlaylistOrigin = RoyalPlaylistOrigin.PANEL,
+        selectedIndex: Int? = null,
         onChannelCount: (Int) -> Unit = {},
         onPlaylistLoaded: (Boolean) -> Unit = {},
     ): RoyalSyncResult {
         val startedAtMs = System.currentTimeMillis()
+        val nowSeconds = startedAtMs / 1_000L
         logStartup(
-            "sync_start type=${target::class.java.simpleName} forceRefresh=$forceRefresh",
+            "sync_start type=${target::class.java.simpleName} origin=${origin.storageValue} " +
+                "forceRefresh=$forceRefresh panelId=${panelEntryId.orEmpty()}",
         )
         return try {
+            val autoRefreshEnabled = preferencesStore.readSettingsState().autoRefreshPlaylist
+            val fingerprint = RoyalUrlClassifier.computeCredentialFingerprint(target)
             val result = when (target) {
                 is RoyalPlaylistTarget.Stalker -> {
-                    validateStalkerPortalOrThrow(
-                        portalUrl = target.portalUrl,
-                        macAddress = target.macAddress,
+                    val bindingKey = RoyalUrlClassifier.computePanelBindingKey(
+                        panelId = panelEntryId,
+                        rawUrl = target.rawUrl,
+                        macAddress = macAddress.ifBlank { target.macAddress },
                     )
+                    val existingBinding = preferencesStore.readPanelPlaylistBinding(bindingKey)
+                    val existingPortal = stalkerPortalGateway.currentPortal()
+                    val canReuseCache = !forceRefresh &&
+                        existingBinding != null &&
+                        existingBinding.credentialFingerprint == fingerprint &&
+                        (!autoRefreshEnabled || preferencesStore.isPanelBindingFresh(existingBinding, nowSeconds = nowSeconds)) &&
+                        existingPortal != null &&
+                        existingPortal.portalUrl == target.portalUrl &&
+                        existingPortal.macAddress.equals(target.macAddress, ignoreCase = true)
+
+                    if (!canReuseCache) {
+                        validateStalkerPortalOrThrow(
+                            portalUrl = target.portalUrl,
+                            macAddress = target.macAddress,
+                        )
+                    }
                     val sourceId = RoyalUrlClassifier.computeSourceId(target.rawUrl)
                     preferencesStore.updateActiveSourceMeta(
                         serverUrl = target.portalUrl,
@@ -71,24 +107,71 @@ class RoyalPlaylistSyncCoordinator @Inject constructor(
                         updatedAtEpochMillis = System.currentTimeMillis(),
                     )
                     stalkerPortalGateway.activatePortal(config)
-                    preferencesStore.markPlaylistSynced(System.currentTimeMillis() / 1_000L)
-                    RoyalSyncResult.RoutedToStalker(config)
+                    val syncedAtSeconds = if (canReuseCache) {
+                        existingBinding!!.lastSyncedEpochSeconds
+                    } else {
+                        nowSeconds
+                    }
+                    if (origin == RoyalPlaylistOrigin.PANEL) {
+                        preferencesStore.savePanelPlaylistBinding(
+                            RoyalPanelPlaylistBinding(
+                                bindingKey = bindingKey,
+                                panelId = panelEntryId.orEmpty(),
+                                rawUrl = target.rawUrl,
+                                macAddress = macAddress.ifBlank { target.macAddress },
+                                roomPlaylistUrl = target.portalUrl,
+                                credentialFingerprint = fingerprint,
+                                lastSyncedEpochSeconds = syncedAtSeconds,
+                            ),
+                        )
+                    }
+                    preferencesStore.saveActivePlaylistSelection(
+                        RoyalActivePlaylistSelection(
+                            origin = origin,
+                            playlistId = if (origin == RoyalPlaylistOrigin.PANEL) {
+                                panelEntryId?.trim().orEmpty().ifEmpty { sourceId }
+                            } else {
+                                "local:$sourceId"
+                            },
+                            playlistUrl = target.portalUrl,
+                            title = target.title,
+                            selectedIndex = selectedIndex ?: preferencesStore.getSelectedPlaylistIndex(),
+                            sourceId = sourceId,
+                        ),
+                    )
+                    if (!canReuseCache) {
+                        preferencesStore.markPlaylistSynced(nowSeconds)
+                    }
+                    RoyalSyncResult.RoutedToStalker(config = config, fromCache = canReuseCache)
                 }
 
                 is RoyalPlaylistTarget.Xtream -> {
                     stalkerPortalGateway.clearPortal()
                     val sourceId = RoyalUrlClassifier.computeSourceId(target.rawUrl)
-                    val isSameSource = preferencesStore.getActiveSourceId().equals(sourceId, ignoreCase = true)
-                    preferencesStore.updateActiveSourceMeta(
-                        serverUrl = target.basicUrl,
-                        isM3u = false,
-                        sourceId = sourceId,
+                    val bindingKey = RoyalUrlClassifier.computePanelBindingKey(
+                        panelId = panelEntryId,
+                        rawUrl = target.rawUrl,
+                        macAddress = macAddress,
                     )
-                    val hasFreshRoomCopy = !forceRefresh &&
+                    val existingBinding = preferencesStore.readPanelPlaylistBinding(bindingKey)
+                    val isSameSource = preferencesStore.getActiveSourceId().equals(sourceId, ignoreCase = true)
+                    val cachedRoomUrl = findPopulatedXtreamPlaylistUrl(
+                        target = target,
+                        preferredRoomUrl = existingBinding?.roomPlaylistUrl,
+                    )
+                    val bindingMatchesAndFresh = existingBinding != null &&
+                        existingBinding.credentialFingerprint == fingerprint &&
+                        (!autoRefreshEnabled || preferencesStore.isPanelBindingFresh(existingBinding, nowSeconds = nowSeconds))
+                    val legacyFresh = existingBinding == null &&
                         isSameSource &&
-                        preferencesStore.isPlaylistCacheFresh() &&
-                        hasPopulatedXtreamPlaylist(target)
-                    if (!hasFreshRoomCopy) {
+                        (!autoRefreshEnabled || preferencesStore.isPlaylistCacheFresh(nowSeconds = nowSeconds))
+                    val canReuseCache = !forceRefresh &&
+                        cachedRoomUrl != null &&
+                        (bindingMatchesAndFresh || legacyFresh)
+
+                    val resolvedRoomUrl = if (canReuseCache) {
+                        cachedRoomUrl!!
+                    } else {
                         playlistRepository.xtreamOrThrow(
                             title = target.title,
                             basicUrl = target.basicUrl,
@@ -97,29 +180,87 @@ class RoyalPlaylistSyncCoordinator @Inject constructor(
                             type = null,
                             callback = onChannelCount,
                         )
-                        if (!hasPopulatedXtreamPlaylist(target)) {
-                            throw IOException("Xtream playlist returned no channels.")
-                        }
+                        findPopulatedXtreamPlaylistUrl(target = target)
+                            ?: throw IOException("Xtream playlist returned no channels.")
                     }
-                    preferencesStore.markPlaylistSynced(System.currentTimeMillis() / 1_000L)
-                    RoyalSyncResult.RoutedToHome
+
+                    preferencesStore.updateActiveSourceMeta(
+                        serverUrl = target.basicUrl,
+                        isM3u = false,
+                        sourceId = sourceId,
+                    )
+                    val syncedAtSeconds = if (canReuseCache && existingBinding != null) {
+                        existingBinding.lastSyncedEpochSeconds
+                    } else {
+                        nowSeconds
+                    }
+                    if (origin == RoyalPlaylistOrigin.PANEL) {
+                        preferencesStore.savePanelPlaylistBinding(
+                            RoyalPanelPlaylistBinding(
+                                bindingKey = bindingKey,
+                                panelId = panelEntryId.orEmpty(),
+                                rawUrl = target.rawUrl,
+                                macAddress = macAddress,
+                                roomPlaylistUrl = resolvedRoomUrl,
+                                credentialFingerprint = fingerprint,
+                                lastSyncedEpochSeconds = syncedAtSeconds,
+                            ),
+                        )
+                    }
+                    preferencesStore.saveActivePlaylistSelection(
+                        RoyalActivePlaylistSelection(
+                            origin = origin,
+                            playlistId = if (origin == RoyalPlaylistOrigin.PANEL) {
+                                panelEntryId?.trim().orEmpty().ifEmpty { sourceId }
+                            } else {
+                                "local:$sourceId"
+                            },
+                            playlistUrl = resolvedRoomUrl,
+                            title = target.title,
+                            selectedIndex = selectedIndex ?: preferencesStore.getSelectedPlaylistIndex(),
+                            sourceId = sourceId,
+                        ),
+                    )
+                    if (!canReuseCache) {
+                        preferencesStore.markPlaylistSynced(nowSeconds)
+                    }
+                    RoyalSyncResult.RoutedToHome(
+                        playlistUrl = resolvedRoomUrl,
+                        fromCache = canReuseCache,
+                    )
                 }
 
                 is RoyalPlaylistTarget.M3u -> {
                     stalkerPortalGateway.clearPortal()
                     val sourceId = RoyalUrlClassifier.computeSourceId(target.url)
-                    val isSameSource = preferencesStore.getActiveSourceId().equals(sourceId, ignoreCase = true)
-                    preferencesStore.updateActiveSourceMeta(
-                        serverUrl = target.url,
-                        isM3u = true,
-                        sourceId = sourceId,
+                    val bindingKey = RoyalUrlClassifier.computePanelBindingKey(
+                        panelId = panelEntryId,
+                        rawUrl = target.url,
+                        macAddress = macAddress,
                     )
-                    val existing = playlistRepository.getPlaylistWithChannels(target.url)
-                    val hasFreshRoomCopy = !forceRefresh &&
+                    val existingBinding = preferencesStore.readPanelPlaylistBinding(bindingKey)
+                    val isSameSource = preferencesStore.getActiveSourceId().equals(sourceId, ignoreCase = true)
+                    val preferredRoomUrl = existingBinding?.roomPlaylistUrl?.takeIf { it.isNotBlank() }
+                        ?: target.url
+                    val existing = playlistRepository.getPlaylistWithChannels(preferredRoomUrl)
+                        ?: if (preferredRoomUrl != target.url) {
+                            playlistRepository.getPlaylistWithChannels(target.url)
+                        } else {
+                            null
+                        }
+                    val bindingMatchesAndFresh = existingBinding != null &&
+                        existingBinding.credentialFingerprint == fingerprint &&
+                        (!autoRefreshEnabled || preferencesStore.isPanelBindingFresh(existingBinding, nowSeconds = nowSeconds))
+                    val legacyFresh = existingBinding == null &&
                         isSameSource &&
-                        preferencesStore.isPlaylistCacheFresh() &&
-                        existing?.channels?.isNotEmpty() == true
-                    if (!hasFreshRoomCopy) {
+                        (!autoRefreshEnabled || preferencesStore.isPlaylistCacheFresh(nowSeconds = nowSeconds))
+                    val canReuseCache = !forceRefresh &&
+                        existing?.channels?.isNotEmpty() == true &&
+                        (bindingMatchesAndFresh || legacyFresh)
+
+                    val resolvedRoomUrl = if (canReuseCache) {
+                        existing!!.playlist.url
+                    } else {
                         playlistRepository.m3uOrThrow(
                             title = target.title,
                             url = target.url,
@@ -129,9 +270,53 @@ class RoyalPlaylistSyncCoordinator @Inject constructor(
                         if (synced?.channels.isNullOrEmpty()) {
                             throw IOException("M3U playlist returned no channels.")
                         }
+                        synced!!.playlist.url
                     }
-                    preferencesStore.markPlaylistSynced(System.currentTimeMillis() / 1_000L)
-                    RoyalSyncResult.RoutedToHome
+
+                    preferencesStore.updateActiveSourceMeta(
+                        serverUrl = target.url,
+                        isM3u = true,
+                        sourceId = sourceId,
+                    )
+                    val syncedAtSeconds = if (canReuseCache && existingBinding != null) {
+                        existingBinding.lastSyncedEpochSeconds
+                    } else {
+                        nowSeconds
+                    }
+                    if (origin == RoyalPlaylistOrigin.PANEL) {
+                        preferencesStore.savePanelPlaylistBinding(
+                            RoyalPanelPlaylistBinding(
+                                bindingKey = bindingKey,
+                                panelId = panelEntryId.orEmpty(),
+                                rawUrl = target.url,
+                                macAddress = macAddress,
+                                roomPlaylistUrl = resolvedRoomUrl,
+                                credentialFingerprint = fingerprint,
+                                lastSyncedEpochSeconds = syncedAtSeconds,
+                            ),
+                        )
+                    }
+                    preferencesStore.saveActivePlaylistSelection(
+                        RoyalActivePlaylistSelection(
+                            origin = origin,
+                            playlistId = if (origin == RoyalPlaylistOrigin.PANEL) {
+                                panelEntryId?.trim().orEmpty().ifEmpty { sourceId }
+                            } else {
+                                "local:$sourceId"
+                            },
+                            playlistUrl = resolvedRoomUrl,
+                            title = target.title,
+                            selectedIndex = selectedIndex ?: preferencesStore.getSelectedPlaylistIndex(),
+                            sourceId = sourceId,
+                        ),
+                    )
+                    if (!canReuseCache) {
+                        preferencesStore.markPlaylistSynced(nowSeconds)
+                    }
+                    RoyalSyncResult.RoutedToHome(
+                        playlistUrl = resolvedRoomUrl,
+                        fromCache = canReuseCache,
+                    )
                 }
 
                 is RoyalPlaylistTarget.Invalid -> {
@@ -139,9 +324,14 @@ class RoyalPlaylistSyncCoordinator @Inject constructor(
                 }
             }
             val success = result !is RoyalSyncResult.Failed
+            val fromCache = when (result) {
+                is RoyalSyncResult.RoutedToHome -> result.fromCache
+                is RoyalSyncResult.RoutedToStalker -> result.fromCache
+                is RoyalSyncResult.Failed -> false
+            }
             val elapsedMs = System.currentTimeMillis() - startedAtMs
             logStartup(
-                "sync_done elapsedMs=$elapsedMs success=$success " +
+                "sync_done elapsedMs=$elapsedMs success=$success fromCache=$fromCache " +
                     "type=${target::class.java.simpleName} result=${result::class.java.simpleName}",
             )
             onPlaylistLoaded(success)
@@ -153,9 +343,61 @@ class RoyalPlaylistSyncCoordinator @Inject constructor(
             val message = exception.message ?: "Playlist sync failed."
             timber.w(exception, "Failed syncing target %s in %dms", target::class.java.simpleName, elapsedMs)
             logStartup(
-                "sync_done elapsedMs=$elapsedMs success=false " +
+                "sync_done elapsedMs=$elapsedMs success=false fromCache=false " +
                     "type=${target::class.java.simpleName} error=$message",
             )
+            onPlaylistLoaded(false)
+            RoyalSyncResult.Failed(message)
+        }
+    }
+
+    suspend fun validateLocalSelection(
+        selection: RoyalActivePlaylistSelection,
+        onPlaylistLoaded: (Boolean) -> Unit = {},
+    ): RoyalSyncResult {
+        val startedAtMs = System.currentTimeMillis()
+        logStartup(
+            "sync_start type=LocalSelection origin=${selection.origin.storageValue} " +
+                "playlistId=${selection.playlistId}",
+        )
+        return try {
+            val savedStalker = stalkerPortalGateway.currentPortal()
+            if (savedStalker != null && savedStalker.portalUrl == selection.playlistUrl) {
+                val elapsedMs = System.currentTimeMillis() - startedAtMs
+                logStartup("sync_done elapsedMs=$elapsedMs success=true fromCache=true type=LocalStalker")
+                onPlaylistLoaded(true)
+                return RoyalSyncResult.RoutedToStalker(config = savedStalker, fromCache = true)
+            }
+
+            val allPlaylists = playlistRepository.getAll()
+            val matched = allPlaylists.firstOrNull { it.url == selection.playlistUrl }
+                ?: allPlaylists.firstOrNull {
+                    selection.sourceId.isNotBlank() &&
+                        RoyalUrlClassifier.computeSourceId(it.url).equals(selection.sourceId, ignoreCase = true)
+                }
+            if (matched != null) {
+                val withChannels = playlistRepository.getPlaylistWithChannels(matched.url)
+                if (withChannels?.channels?.isNotEmpty() == true) {
+                    val elapsedMs = System.currentTimeMillis() - startedAtMs
+                    logStartup(
+                        "sync_done elapsedMs=$elapsedMs success=true fromCache=true " +
+                            "type=LocalRoom channels=${withChannels.channels.size}",
+                    )
+                    onPlaylistLoaded(true)
+                    return RoyalSyncResult.RoutedToHome(playlistUrl = matched.url, fromCache = true)
+                }
+            }
+
+            val elapsedMs = System.currentTimeMillis() - startedAtMs
+            logStartup("sync_done elapsedMs=$elapsedMs success=false fromCache=false type=LocalMissing")
+            onPlaylistLoaded(false)
+            RoyalSyncResult.Failed("Saved local playlist is empty or missing.")
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (exception: Exception) {
+            val elapsedMs = System.currentTimeMillis() - startedAtMs
+            val message = exception.message ?: "Local playlist validation failed."
+            logStartup("sync_done elapsedMs=$elapsedMs success=false type=LocalError error=$message")
             onPlaylistLoaded(false)
             RoyalSyncResult.Failed(message)
         }
@@ -207,17 +449,27 @@ class RoyalPlaylistSyncCoordinator @Inject constructor(
         return "$base/portal.php?type=stb&action=handshake&token=&JsHttpRequest=1-xml"
     }
 
-    private suspend fun hasPopulatedXtreamPlaylist(target: RoyalPlaylistTarget.Xtream): Boolean {
+    private suspend fun findPopulatedXtreamPlaylistUrl(
+        target: RoyalPlaylistTarget.Xtream,
+        preferredRoomUrl: String? = null,
+    ): String? {
+        if (!preferredRoomUrl.isNullOrBlank()) {
+            val preferred = playlistRepository.getPlaylistWithChannels(preferredRoomUrl)
+            if (preferred?.channels?.isNotEmpty() == true) {
+                return preferred.playlist.url
+            }
+        }
         val targetHost = runCatching { URI(target.basicUrl).host?.lowercase() }.getOrNull()
         val playlists = playlistRepository.getBySource(DataSource.Xtream)
-        return playlists.any { playlist ->
-            val decoded = XtreamInput.decodeFromPlaylistUrlOrNull(playlist.url) ?: return@any false
+        val matched = playlists.firstOrNull { playlist ->
+            val decoded = XtreamInput.decodeFromPlaylistUrlOrNull(playlist.url) ?: return@firstOrNull false
             val hostMatches = runCatching { URI(decoded.basicUrl).host?.lowercase() }.getOrNull() == targetHost
             hostMatches &&
                 decoded.username == target.username &&
                 decoded.password == target.password &&
                 playlistRepository.getPlaylistWithChannels(playlist.url)?.channels?.isNotEmpty() == true
         }
+        return matched?.url
     }
 
     private fun logStartup(message: String) {

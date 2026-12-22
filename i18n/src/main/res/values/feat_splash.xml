@@ -20,15 +20,20 @@
     <string name="feat_splash_progress_percent">%1$d%%</string>
 
     <string name="feat_splash_action_continue">Continue</string>
+    <string name="feat_splash_action_ok">OK</string>
     <string name="feat_splash_action_reload">Reload</string>
     <string name="feat_splash_action_open_website">Open Website</string>
     <string name="feat_splash_action_contact_telegram">Telegram Support</string>
+    <string name="feat_splash_action_contact_whatsapp">WhatsApp</string>
     <string name="feat_splash_action_manage_playlists">Manage Playlists</string>
     <string name="feat_splash_action_exit">Exit App</string>
     <string name="feat_splash_action_cancel">Cancel</string>
     <string name="feat_splash_action_retry">Retry</string>
     <string name="feat_splash_action_yes">Yes</string>
     <string name="feat_splash_action_no">No</string>
+    <string name="feat_splash_scan_code">Scan QR code</string>
+    <string name="feat_splash_tv_whatsapp_title">WhatsApp Support</string>
+    <string name="feat_splash_tv_whatsapp_desc">Scan QR code or visit %1$s to activate your device.</string>
     <string name="feat_splash_portal_hint">Activation portal: %1$s</string>
     <string name="feat_splash_telegram_hint">Support: %1$s</string>
     <string name="feat_splash_network_error_title">Connection Error</string>

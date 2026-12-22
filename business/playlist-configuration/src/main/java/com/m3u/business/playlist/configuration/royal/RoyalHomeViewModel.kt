@@ -64,8 +64,7 @@ class RoyalHomeViewModel @Inject constructor(
                 channelRepository.observeAllFavorite(),
             ) { identity, counts, favorites ->
                 val playlists = counts.keys.toList()
-                val selectedIndex = preferencesStore.getSelectedPlaylistIndex()
-                val activePlaylist = playlists.getOrNull(selectedIndex) ?: playlists.firstOrNull()
+                val activePlaylist = preferencesStore.resolveActivePlaylist(playlists)
                 var liveCount = 0
                 var moviesCount = 0
                 var seriesCount = 0
@@ -125,8 +124,7 @@ class RoyalHomeViewModel @Inject constructor(
             _state.update { it.copy(isReloading = true, statusMessage = null) }
             val authResult = authRepository.authenticate()
             val playlists = runCatching { playlistRepository.getAll() }.getOrDefault(emptyList())
-            val selectedIndex = preferencesStore.getSelectedPlaylistIndex()
-            val activePlaylist = playlists.getOrNull(selectedIndex) ?: playlists.firstOrNull()
+            val activePlaylist = preferencesStore.resolveActivePlaylist(playlists)
             if (activePlaylist != null) {
                 runCatching {
                     playlistRepository.refresh(
@@ -134,6 +132,7 @@ class RoyalHomeViewModel @Inject constructor(
                         reason = PlaylistRefreshReason.USER,
                     )
                 }
+                preferencesStore.markPlaylistSynced()
             }
             val message = when (authResult) {
                 is RoyalAuthOutcome.Authenticated -> "Playlist reloaded"

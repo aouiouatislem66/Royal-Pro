@@ -36,8 +36,8 @@ import com.m3u.business.playlist.configuration.royal.RoyalSplashStage
 import com.m3u.business.playlist.configuration.royal.RoyalStartupUiState
 import com.m3u.core.foundation.R as RoyalFoundationR
 import com.m3u.core.foundation.royal.ROYAL_TELEGRAM_URL
-import com.m3u.core.foundation.royal.ROYAL_WEBSITE_URL
 import com.m3u.core.foundation.royal.RoyalDeviceFormFactor
+import com.m3u.core.foundation.royal.WordModels
 import com.m3u.core.foundation.royal.ui.RoyalCrownLogo
 import com.m3u.core.foundation.royal.ui.RoyalFonts
 import com.m3u.core.foundation.royal.ui.RoyalGifLoader
@@ -50,9 +50,11 @@ import com.m3u.i18n.R.string
 fun TvRoyalSplashScreen(
     state: RoyalStartupUiState,
     onContinueFromNotice: () -> Unit,
+    onCancelNotice: () -> Unit,
     onReload: () -> Unit,
     onOpenWebsite: (String) -> Unit,
     onOpenTelegram: (String) -> Unit,
+    onOpenWhatsApp: (String) -> Unit,
     onManagePlaylists: () -> Unit,
     onContinueOffline: () -> Unit,
     onExitApp: () -> Unit,
@@ -64,8 +66,8 @@ fun TvRoyalSplashScreen(
         scrimColor = Color.Transparent,
         modifier = modifier,
     ) {
-        // Matches activity_main.xml: plain top-left resolution/device label, top-right MAC & Device Key,
-        // centered home_logo + loader.gif, minimal progress bar below loader.
+        // Matches activity_main.xml: plain top-left device/density label, top-right MAC & Device Key
+        // (empty until auth returns), centered home_logo + conditional loader.gif.
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -90,25 +92,33 @@ fun TvRoyalSplashScreen(
                 modifier = Modifier.align(Alignment.TopStart),
             )
 
-            if (state.macAddress.isNotBlank() || state.deviceKey.isNotBlank()) {
-                Column(
-                    horizontalAlignment = Alignment.End,
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                    modifier = Modifier.align(Alignment.TopEnd),
-                ) {
-                    Text(
-                        text = stringResource(string.feat_splash_mac_value, state.macAddress),
-                        color = RoyalGoldColors.White,
-                        fontFamily = RoyalFonts.Regular,
-                        fontSize = 12.sp,
-                    )
-                    Text(
-                        text = stringResource(string.feat_splash_device_key_value, state.deviceKey),
-                        color = RoyalGoldColors.White,
-                        fontFamily = RoyalFonts.Regular,
-                        fontSize = 12.sp,
-                    )
+            Column(
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.align(Alignment.TopEnd),
+            ) {
+                val macText = if (state.macAddress.isNotBlank()) {
+                    "${state.words.macAddress}: ${state.macAddress}"
+                } else {
+                    "${state.words.macAddress}:"
                 }
+                val keyText = if (state.deviceKey.isNotBlank()) {
+                    "${state.words.deviceKey}: ${state.deviceKey}"
+                } else {
+                    "${state.words.deviceKey}:"
+                }
+                Text(
+                    text = macText,
+                    color = RoyalGoldColors.White,
+                    fontFamily = RoyalFonts.Regular,
+                    fontSize = 12.sp,
+                )
+                Text(
+                    text = keyText,
+                    color = RoyalGoldColors.White,
+                    fontFamily = RoyalFonts.Regular,
+                    fontSize = 12.sp,
+                )
             }
 
             Column(
@@ -117,45 +127,47 @@ fun TvRoyalSplashScreen(
                 modifier = Modifier.align(Alignment.Center),
             ) {
                 RoyalCrownLogo(modifier = Modifier.size(width = 240.dp, height = 144.dp))
-                Spacer(Modifier.height(22.dp))
-                RoyalGifLoader(modifier = Modifier.size(56.dp))
-                Spacer(Modifier.height(14.dp))
+                if (state.isLoaderVisible) {
+                    Spacer(Modifier.height(22.dp))
+                    RoyalGifLoader(modifier = Modifier.size(56.dp))
+                    Spacer(Modifier.height(14.dp))
 
-                val fraction = (state.progressPercent.coerceIn(0, 100)) / 100f
-                Box(
-                    modifier = Modifier
-                        .width(260.dp)
-                        .height(3.dp)
-                        .background(RoyalGoldColors.HomeItemColor),
-                ) {
+                    val fraction = (state.progressPercent.coerceIn(0, 100)) / 100f
                     Box(
                         modifier = Modifier
-                            .fillMaxHeight()
-                            .fillMaxWidth(fraction)
-                            .background(RoyalGoldColors.Yellow),
-                    )
-                }
-                Spacer(Modifier.height(8.dp))
-                Row(
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.width(260.dp),
-                ) {
-                    Text(
-                        text = tvStageLabel(state),
-                        color = RoyalGoldColors.White,
-                        fontFamily = RoyalFonts.Light,
-                        fontSize = 13.sp,
-                    )
-                    Text(
-                        text = stringResource(
-                            string.feat_splash_progress_percent,
-                            state.progressPercent.coerceIn(0, 100),
-                        ),
-                        color = RoyalGoldColors.Yellow,
-                        fontFamily = RoyalFonts.Numbers,
-                        fontSize = 13.sp,
-                    )
+                            .width(260.dp)
+                            .height(3.dp)
+                            .background(RoyalGoldColors.HomeItemColor),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .fillMaxWidth(fraction)
+                                .background(RoyalGoldColors.Yellow),
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.width(260.dp),
+                    ) {
+                        Text(
+                            text = tvStageLabel(state),
+                            color = RoyalGoldColors.White,
+                            fontFamily = RoyalFonts.Light,
+                            fontSize = 13.sp,
+                        )
+                        Text(
+                            text = stringResource(
+                                string.feat_splash_progress_percent,
+                                state.progressPercent.coerceIn(0, 100),
+                            ),
+                            color = RoyalGoldColors.Yellow,
+                            fontFamily = RoyalFonts.Numbers,
+                            fontSize = 13.sp,
+                        )
+                    }
                 }
             }
         }
@@ -174,11 +186,12 @@ fun TvRoyalSplashScreen(
             is RoyalDialogState.SubscriptionNotice -> {
                 TvRoyalSubscriptionModal(
                     dialog = dialog,
+                    words = state.words,
                     onContinue = onContinueFromNotice,
-                    onReload = onReload,
+                    onCancel = onCancelNotice,
                     onOpenWebsite = { onOpenWebsite(dialog.websiteUrl) },
                     onContactTelegram = { onOpenTelegram(dialog.telegramUrl) },
-                    onManagePlaylists = onManagePlaylists,
+                    onContactWhatsApp = { onOpenWhatsApp(dialog.whatsappUrl) },
                     onExit = onExitApp,
                 )
             }
@@ -195,10 +208,19 @@ fun TvRoyalSplashScreen(
 
             RoyalDialogState.ExitConfirmation -> {
                 TvRoyalExitModal(
+                    words = state.words,
                     onConfirm = onExitApp,
                     onDismiss = onDismissExitDialog,
                 )
             }
+        }
+
+        if (state.showExitDialog) {
+            TvRoyalExitModal(
+                words = state.words,
+                onConfirm = onExitApp,
+                onDismiss = onDismissExitDialog,
+            )
         }
     }
 }
@@ -354,14 +376,18 @@ internal fun TvRoyalBanModal(
 @Composable
 private fun TvRoyalSubscriptionModal(
     dialog: RoyalDialogState.SubscriptionNotice,
+    words: WordModels,
     onContinue: () -> Unit,
-    onReload: () -> Unit,
-    onOpenWebsite: () -> Unit,
-    onContactTelegram: () -> Unit,
-    onManagePlaylists: () -> Unit,
+    onCancel: () -> Unit,
+    @Suppress("UNUSED_PARAMETER") onOpenWebsite: () -> Unit,
+    @Suppress("UNUSED_PARAMETER") onContactTelegram: () -> Unit,
+    @Suppress("UNUSED_PARAMETER") onContactWhatsApp: () -> Unit,
     onExit: () -> Unit,
 ) {
-    // Matches fragment_description.xml layout over round_dlg_bg_gold
+    // Matches fragment_description.xml layout over round_dlg_bg_gold:
+    // - state != -1: hide WhatsApp/Telegram buttons & TV WhatsApp block; keep standard QR, scan-code label, and top logo visible.
+    // - state == -1 on TV: hide WhatsApp/Telegram buttons, old QR, scan-code label, and top logo; show ly_tv_whatsapp & ly_tv_qrs.
+    val isExpired = dialog.dialogState == -1
     val primaryFocus = remember { FocusRequester() }
     LaunchedEffect(dialog) {
         withFrameNanos { }
@@ -385,7 +411,7 @@ private fun TvRoyalSubscriptionModal(
             Column(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier
-                    .weight(0.68f)
+                    .weight(0.64f)
                     .padding(end = 20.dp),
             ) {
                 if (dialog.title.isNotBlank()) {
@@ -404,98 +430,139 @@ private fun TvRoyalSubscriptionModal(
                     fontSize = 15.sp,
                 )
                 Text(
-                    text = stringResource(string.feat_splash_mac_value, dialog.macAddress),
+                    text = "${words.macAddress}: ${dialog.macAddress}",
                     color = RoyalGoldColors.White,
                     fontFamily = RoyalFonts.Numbers,
                     fontSize = 15.sp,
                 )
                 Text(
-                    text = stringResource(string.feat_splash_device_key_value, dialog.deviceKey),
+                    text = "${words.deviceKey}: ${dialog.deviceKey}",
                     color = RoyalGoldColors.Yellow,
                     fontFamily = RoyalFonts.Numbers,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    text = stringResource(string.feat_splash_portal_hint, ROYAL_WEBSITE_URL),
+                    text = stringResource(string.feat_splash_portal_hint, dialog.websiteUrl),
                     color = RoyalGoldColors.Yellow,
                     fontFamily = RoyalFonts.Light,
                     fontSize = 13.sp,
                 )
-                Spacer(Modifier.height(6.dp))
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    if (dialog.canContinue) {
-                        TvGoldActionButton(
-                            label = stringResource(string.feat_splash_action_continue),
-                            onClick = onContinue,
-                            drawableRes = RoyalFoundationR.drawable.btn_fav_bg_gold,
-                            focusRequester = primaryFocus,
-                            modifier = Modifier.weight(1f),
+
+                // ly_tv_whatsapp: visible ONLY when state == -1 on TV
+                if (isExpired) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .royalXmlBackground(RoyalFoundationR.drawable.portal_bg_gold)
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                    ) {
+                        Text(
+                            text = stringResource(string.feat_splash_tv_whatsapp_title),
+                            color = RoyalGoldColors.Yellow,
+                            fontFamily = RoyalFonts.Regular,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
                         )
-                        TvGoldActionButton(
-                            label = stringResource(string.feat_splash_action_manage_playlists),
-                            onClick = onManagePlaylists,
-                            drawableRes = RoyalFoundationR.drawable.btn_reload_bg,
-                            modifier = Modifier.weight(1f),
-                        )
-                        TvGoldActionButton(
-                            label = stringResource(string.feat_splash_action_exit),
-                            onClick = onExit,
-                            drawableRes = RoyalFoundationR.drawable.btn_reload_bg,
-                            modifier = Modifier.weight(1f),
-                        )
-                    } else {
-                        TvGoldActionButton(
-                            label = stringResource(string.feat_splash_action_reload),
-                            onClick = onReload,
-                            drawableRes = RoyalFoundationR.drawable.btn_reload_bg,
-                            focusRequester = primaryFocus,
-                            modifier = Modifier.weight(1f),
-                        )
-                        TvGoldActionButton(
-                            label = stringResource(string.feat_splash_action_open_website),
-                            onClick = onOpenWebsite,
-                            drawableRes = RoyalFoundationR.drawable.btn_fav_bg_gold,
-                            modifier = Modifier.weight(1f),
-                        )
-                        TvGoldActionButton(
-                            label = stringResource(string.feat_splash_action_contact_telegram),
-                            onClick = onContactTelegram,
-                            drawableRes = RoyalFoundationR.drawable.btn_contact_bg,
-                            modifier = Modifier.weight(1f),
-                        )
-                        TvGoldActionButton(
-                            label = stringResource(string.feat_splash_action_exit),
-                            onClick = onExit,
-                            drawableRes = RoyalFoundationR.drawable.btn_reload_bg,
-                            modifier = Modifier.weight(1f),
+                        Text(
+                            text = stringResource(string.feat_splash_tv_whatsapp_desc, dialog.websiteUrl),
+                            color = RoyalGoldColors.White,
+                            fontFamily = RoyalFonts.Light,
+                            fontSize = 13.sp,
                         )
                     }
                 }
+
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    TvGoldActionButton(
+                        label = if (isExpired) words.ok else words.strContinue,
+                        onClick = if (isExpired) onExit else onContinue,
+                        drawableRes = RoyalFoundationR.drawable.btn_fav_bg_gold,
+                        emphasized = true,
+                        focusRequester = primaryFocus,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TvGoldActionButton(
+                        label = words.cancel,
+                        onClick = onCancel,
+                        drawableRes = RoyalFoundationR.drawable.btn_reload_bg,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
             }
 
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.weight(0.32f),
-            ) {
-                RoyalCrownLogo(modifier = Modifier.size(width = 110.dp, height = 66.dp))
-                Image(
-                    painter = painterResource(id = RoyalFoundationR.drawable.image_qrcode),
-                    contentDescription = null,
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.size(120.dp),
-                )
-                Text(
-                    text = stringResource(string.feat_splash_telegram_hint, ROYAL_TELEGRAM_URL),
-                    color = RoyalGoldColors.Yellow,
-                    fontFamily = RoyalFonts.Light,
-                    fontSize = 12.sp,
-                    textAlign = TextAlign.Center,
-                )
+            if (isExpired) {
+                // ly_tv_qrs: visible ONLY when state == -1 on TV (top logo, old QR, scan-code label hidden)
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(0.36f),
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Image(
+                                painter = painterResource(id = RoyalFoundationR.drawable.image_qrcode),
+                                contentDescription = null,
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.size(104.dp),
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                text = dialog.websiteUrl.removePrefix("https://"),
+                                color = RoyalGoldColors.Yellow,
+                                fontFamily = RoyalFonts.Light,
+                                fontSize = 11.sp,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Image(
+                                painter = painterResource(id = RoyalFoundationR.drawable.image_qrcode),
+                                contentDescription = null,
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier.size(104.dp),
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            Text(
+                                text = dialog.telegramUrl.removePrefix("https://"),
+                                color = RoyalGoldColors.SupportLinkBlue,
+                                fontFamily = RoyalFonts.Light,
+                                fontSize = 11.sp,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
+                    }
+                }
+            } else {
+                // state != -1: standard QR, scan-code label, and top logo remain visible
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(0.36f),
+                ) {
+                    RoyalCrownLogo(modifier = Modifier.size(width = 110.dp, height = 66.dp))
+                    Image(
+                        painter = painterResource(id = RoyalFoundationR.drawable.image_qrcode),
+                        contentDescription = null,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.size(120.dp),
+                    )
+                    Text(
+                        text = stringResource(string.feat_splash_scan_code),
+                        color = RoyalGoldColors.Yellow,
+                        fontFamily = RoyalFonts.Light,
+                        fontSize = 12.sp,
+                        textAlign = TextAlign.Center,
+                    )
+                }
             }
         }
     }
@@ -599,6 +666,7 @@ private fun TvRoyalNetworkErrorModal(
 
 @Composable
 private fun TvRoyalExitModal(
+    words: WordModels,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -625,14 +693,14 @@ private fun TvRoyalExitModal(
                 .padding(horizontal = 16.dp, vertical = 20.dp),
         ) {
             Text(
-                text = stringResource(string.feat_splash_action_exit),
+                text = words.exit,
                 color = RoyalGoldColors.White,
                 fontFamily = RoyalFonts.Regular,
                 fontSize = 18.sp,
                 fontWeight = FontWeight.Bold,
             )
             Text(
-                text = stringResource(string.feat_royal_home_exit_confirm),
+                text = words.exitDescription,
                 color = RoyalGoldColors.Gray,
                 fontFamily = RoyalFonts.Regular,
                 fontSize = 14.sp,
@@ -643,13 +711,13 @@ private fun TvRoyalExitModal(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 TvGoldActionButton(
-                    label = stringResource(string.feat_splash_action_yes),
+                    label = words.strYes,
                     onClick = onConfirm,
                     drawableRes = RoyalFoundationR.drawable.btn_fav_bg_gold,
                     modifier = Modifier.weight(1f),
                 )
                 TvGoldActionButton(
-                    label = stringResource(string.feat_splash_action_no),
+                    label = words.no,
                     onClick = onDismiss,
                     drawableRes = RoyalFoundationR.drawable.btn_fav_bg_gold,
                     focusRequester = cancelFocus,

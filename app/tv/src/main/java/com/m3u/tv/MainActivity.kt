@@ -3,6 +3,7 @@ package com.m3u.tv
 import android.content.Intent
 import android.graphics.Color as AndroidColor
 import android.os.Bundle
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -38,6 +39,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enforceRoyalLandscape(this)
+        Log.d(
+            "RoyalStartup",
+            "onCreate variant=tv action=${intent?.action} skipSplash=false ts=${System.currentTimeMillis()}",
+        )
         if (BuildConfig.DEBUG) {
             pendingCrash = RoyalDebugCrashStore.readPendingCrash(this)
         }

@@ -59,8 +59,7 @@ class RoyalSettingsViewModel @Inject constructor(
                 preferencesStore.settingsFlow,
                 playlistRepository.observeAll(),
             ) { identity, settings, playlists ->
-                val selectedIndex = preferencesStore.getSelectedPlaylistIndex()
-                val active = playlists.getOrNull(selectedIndex) ?: playlists.firstOrNull()
+                val active = preferencesStore.resolveActivePlaylist(playlists)
                 Triple(identity, settings, active)
             }.collect { (identity, settings, activePlaylist) ->
                 val appInfo = preferencesStore.readCachedAppInfo()

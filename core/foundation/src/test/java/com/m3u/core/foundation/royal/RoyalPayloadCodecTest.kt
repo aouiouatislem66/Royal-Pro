@@ -76,4 +76,29 @@ class RoyalPayloadCodecTest {
             RoyalPayloadCodec.decodeObfuscated("aHR0cHM6LyASD9hcGkucm95YWxwcm8uY3lvdS91cGRhdGU=kd"),
         )
     }
+
+    @Test
+    fun `obfuscate and deobfuscate honor alphabet bounds and strip newlines`() {
+        val alphabet = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ1234567890"
+        val json = """{"mac_address":"android-id","parent_control":"0000","app_type":"amazon","version":"5.1"}"""
+        repeat(25) { seed ->
+            val encoded = RoyalPayloadCodec.obfuscate(json, Random(seed))
+            assertTrue(!encoded.contains('\n') && !encoded.contains('\r'))
+            val pos = alphabet.indexOf(encoded[encoded.length - 2])
+            val randLen = alphabet.indexOf(encoded[encoded.length - 1])
+            assertTrue(pos in 0..42)
+            assertTrue(randLen in 0..19)
+            assertEquals(json, RoyalPayloadCodec.deobfuscate(encoded))
+        }
+    }
+
+    @Test
+    fun `deviceTag formats appType and version`() {
+        val tv = RoyalDeviceIdentity("aid", "", "", RoyalDeviceFormFactor.TV, "xhdpi")
+        val amazon = RoyalDeviceIdentity("aid", "", "", RoyalDeviceFormFactor.AMAZON_TV, "xhdpi")
+        val mobile = RoyalDeviceIdentity("aid", "", "", RoyalDeviceFormFactor.MOBILE, "xxhdpi")
+        assertEquals("tv_5.1", tv.deviceTag)
+        assertEquals("amazon_5.1", amazon.deviceTag)
+        assertEquals("mobile_5.1", mobile.deviceTag)
+    }
 }

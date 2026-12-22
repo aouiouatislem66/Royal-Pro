@@ -2,6 +2,7 @@ package com.m3u.tv.royal
 
 import android.app.Activity
 import android.content.Intent
+import android.util.Log
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
@@ -11,7 +12,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.m3u.business.channel.royal.RoyalLiveViewModel
@@ -25,7 +25,6 @@ import com.m3u.business.playlist.configuration.royal.RoyalStartupViewModel
 import com.m3u.core.foundation.royal.StalkerPortalConfig
 import com.m3u.core.foundation.royal.ui.exitApplicationCleanly
 import com.m3u.core.foundation.royal.ui.openExternalUrlSafely
-import com.m3u.i18n.R.string
 import com.m3u.tv.ChangePlaylistActivity
 
 private enum class TvRoyalDestination {
@@ -259,15 +258,30 @@ fun TvRoyalRoot(
 
     val startupViewModel: RoyalStartupViewModel = hiltViewModel()
     val state by startupViewModel.state.collectAsStateWithLifecycle()
-    val playlistFailedText = stringResource(string.feat_splash_playlist_failed)
 
     BackHandler(enabled = true) {
         startupViewModel.onBackPressed()
     }
 
-    LaunchedEffect(state.routeTarget) {
-        when (val target = state.routeTarget) {
-            null -> Unit
+    LaunchedEffect(state.toastMessage) {
+        val message = state.toastMessage ?: return@LaunchedEffect
+        Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+        startupViewModel.consumeToastMessage()
+    }
+
+    LaunchedEffect(state.routeTarget, state.stage, state.isLoaderVisible) {
+        val target = state.routeTarget ?: return@LaunchedEffect
+        val blocksEarlyRoute = target == RoyalRouteTarget.MainHome ||
+            target is RoyalRouteTarget.StalkerPortal
+        if (blocksEarlyRoute && state.isStartupInProgress) {
+            return@LaunchedEffect
+        }
+        Log.d(
+            "RoyalStartup",
+            "route_target ui=tv target=${target::class.java.simpleName} " +
+                "stage=${state.stage} loader=${state.isLoaderVisible}",
+        )
+        when (target) {
             RoyalRouteTarget.MainHome -> {
                 startupViewModel.consumeRouteTarget()
                 destination = TvRoyalDestination.HOME
@@ -275,9 +289,6 @@ fun TvRoyalRoot(
             }
 
             RoyalRouteTarget.ChangePlaylist -> {
-                if (state.statusMessage != null) {
-                    Toast.makeText(context, playlistFailedText, Toast.LENGTH_SHORT).show()
-                }
                 startupViewModel.consumeRouteTarget()
                 context.startActivity(Intent(context, ChangePlaylistActivity::class.java))
                 (context as? Activity)?.finish()
@@ -298,9 +309,11 @@ fun TvRoyalRoot(
     TvRoyalSplashScreen(
         state = state,
         onContinueFromNotice = startupViewModel::continueFromNotice,
+        onCancelNotice = startupViewModel::dismissNoticeDialog,
         onReload = startupViewModel::reload,
         onOpenWebsite = { url -> openExternalUrlSafely(context, url) },
         onOpenTelegram = { url -> openExternalUrlSafely(context, url) },
+        onOpenWhatsApp = { url -> openExternalUrlSafely(context, url) },
         onManagePlaylists = startupViewModel::openChangePlaylist,
         onContinueOffline = startupViewModel::openChangePlaylist,
         onExitApp = {

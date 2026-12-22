@@ -129,6 +129,38 @@ object RoyalUrlClassifier {
         return stripped.ifBlank { "m3u" }
     }
 
+    fun computePanelBindingKey(
+        panelId: String?,
+        rawUrl: String,
+        macAddress: String,
+    ): String {
+        val normalizedId = panelId?.trim().orEmpty()
+        val normalizedMac = macAddress.trim().lowercase()
+        val normalizedUrl = rawUrl.trim().replace(" ", "").lowercase()
+        val idPart = normalizedId.ifEmpty { computeSourceId(normalizedUrl) }
+        return "panel|$idPart|$normalizedMac"
+    }
+
+    fun computeCredentialFingerprint(target: RoyalPlaylistTarget): String = when (target) {
+        is RoyalPlaylistTarget.Xtream -> {
+            val normalizedBase = target.basicUrl.trim().trimEnd('/').lowercase()
+            "xtream|$normalizedBase|${target.username.trim()}|${target.password.trim()}"
+        }
+
+        is RoyalPlaylistTarget.Stalker -> {
+            val normalizedPortal = target.portalUrl.trim().trimEnd('/').lowercase()
+            "stalker|$normalizedPortal|${target.macAddress.trim().lowercase()}"
+        }
+
+        is RoyalPlaylistTarget.M3u -> {
+            "m3u|${target.url.trim()}"
+        }
+
+        is RoyalPlaylistTarget.Invalid -> {
+            "invalid|${target.rawUrl.trim()}"
+        }
+    }
+
     private fun normalizeHttpUrl(raw: String): String? {
         val withScheme = when {
             raw.startsWith("http://", ignoreCase = true) ||

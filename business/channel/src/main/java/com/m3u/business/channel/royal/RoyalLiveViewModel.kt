@@ -160,8 +160,7 @@ class RoyalLiveViewModel @Inject constructor(
                 .map { playlists ->
                     val livePlaylists = playlists.filter { !it.isVod && !it.isSeries }
                     val candidates = livePlaylists.ifEmpty { playlists }
-                    val selectedIndex = preferencesStore.getSelectedPlaylistIndex()
-                    candidates.getOrNull(selectedIndex) ?: candidates.firstOrNull()
+                    preferencesStore.resolveActivePlaylist(candidates)
                 }
                 .flatMapLatest { playlist ->
                     if (playlist == null) {

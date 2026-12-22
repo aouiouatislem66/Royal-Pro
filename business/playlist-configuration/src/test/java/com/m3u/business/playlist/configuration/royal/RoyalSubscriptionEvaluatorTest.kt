@@ -54,6 +54,7 @@ class RoyalSubscriptionEvaluatorTest {
         )
         val notice = assertIs<RoyalSubscriptionDecision.ShowNotice>(decision)
         assertEquals(RoyalNoticeKind.NO_PLAYLIST, notice.kind)
+        assertEquals(0, notice.dialogState)
         assertTrue(notice.canContinue)
     }
 
@@ -69,6 +70,7 @@ class RoyalSubscriptionEvaluatorTest {
         )
         val notice = assertIs<RoyalSubscriptionDecision.ShowNotice>(decision)
         assertEquals(RoyalNoticeKind.EXPIRING_SOON, notice.kind)
+        assertEquals(1, notice.dialogState)
         assertEquals(5, notice.remainingDays)
         assertTrue(notice.canContinue)
     }
@@ -84,6 +86,7 @@ class RoyalSubscriptionEvaluatorTest {
         )
         val trialNotice = assertIs<RoyalSubscriptionDecision.ShowNotice>(trialDecision)
         assertEquals(RoyalNoticeKind.TRIAL_ENDED, trialNotice.kind)
+        assertEquals(-1, trialNotice.dialogState)
         assertFalse(trialNotice.canContinue)
 
         val expiredDecision = RoyalSubscriptionEvaluator.evaluate(
@@ -94,6 +97,7 @@ class RoyalSubscriptionEvaluatorTest {
         )
         val expiredNotice = assertIs<RoyalSubscriptionDecision.ShowNotice>(expiredDecision)
         assertEquals(RoyalNoticeKind.EXPIRED, expiredNotice.kind)
+        assertEquals(-1, expiredNotice.dialogState)
         assertFalse(expiredNotice.canContinue)
     }
 
@@ -103,6 +107,15 @@ class RoyalSubscriptionEvaluatorTest {
         assertNull(RoyalSubscriptionEvaluator.resolveAutoRouteEntry(demoOnly, selectedIndex = 0, isAmazon = false))
         assertNotNull(RoyalSubscriptionEvaluator.resolveAutoRouteEntry(demoOnly, selectedIndex = 0, isAmazon = true))
 
+        val demoFirstMulti = AppInfoModel(
+            urls = listOf(
+                RoyalUrlEntry(id = "0", name = "Demo", url = "http://demo"),
+                RoyalUrlEntry(id = "2", name = "Two", url = "http://two"),
+            ),
+        )
+        assertNull(RoyalSubscriptionEvaluator.resolveAutoRouteEntry(demoFirstMulti, selectedIndex = 1, isAmazon = false))
+        assertNotNull(RoyalSubscriptionEvaluator.resolveAutoRouteEntry(demoFirstMulti, selectedIndex = 1, isAmazon = true))
+
         val multi = AppInfoModel(
             urls = listOf(
                 RoyalUrlEntry(id = "1", name = "One", url = "http://one"),
@@ -111,5 +124,17 @@ class RoyalSubscriptionEvaluatorTest {
         )
         assertEquals("Two", RoyalSubscriptionEvaluator.resolveAutoRouteEntry(multi, selectedIndex = 1, isAmazon = false)?.name)
         assertEquals("Two", RoyalSubscriptionEvaluator.resolveAutoRouteEntry(multi, selectedIndex = 99, isAmazon = false)?.name)
+    }
+
+    @Test
+    fun `startup ui state blocks home routing while startup is in progress`() {
+        val initial = RoyalStartupUiState()
+        assertTrue(initial.isLoaderVisible)
+        assertTrue(initial.isStartupInProgress)
+        assertEquals("", initial.macAddress)
+        assertEquals("", initial.deviceKey)
+
+        val ready = initial.copy(stage = RoyalSplashStage.READY, isLoaderVisible = false)
+        assertFalse(ready.isStartupInProgress)
     }
 }

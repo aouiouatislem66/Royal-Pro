@@ -15,6 +15,7 @@ sealed interface RoyalSubscriptionDecision {
     data object ProceedToRouting : RoyalSubscriptionDecision
     data class ShowNotice(
         val kind: RoyalNoticeKind,
+        val dialogState: Int,
         val title: String,
         val description: String,
         val canContinue: Boolean,
@@ -46,6 +47,7 @@ object RoyalSubscriptionEvaluator {
                 } else {
                     RoyalSubscriptionDecision.ShowNotice(
                         kind = RoyalNoticeKind.NO_PLAYLIST,
+                        dialogState = 0,
                         title = "",
                         description = words.noPlaylistDescription,
                         canContinue = true,
@@ -67,6 +69,7 @@ object RoyalSubscriptionEvaluator {
                 }
                 RoyalSubscriptionDecision.ShowNotice(
                     kind = RoyalNoticeKind.EXPIRING_SOON,
+                    dialogState = appInfo.urls.size,
                     title = title,
                     description = description,
                     canContinue = true,
@@ -81,6 +84,7 @@ object RoyalSubscriptionEvaluator {
                 val description = "${words.toContinue} ${appInfo.price} ${words.viaWebsite}"
                 RoyalSubscriptionDecision.ShowNotice(
                     kind = kind,
+                    dialogState = -1,
                     title = title,
                     description = description,
                     canContinue = false,
@@ -98,7 +102,7 @@ object RoyalSubscriptionEvaluator {
         if (urls.isEmpty()) return null
 
         val first = urls.first()
-        if (!isAmazon && first.id.equals("0", ignoreCase = true) && urls.size == 1) {
+        if (!isAmazon && first.id.equals("0", ignoreCase = true)) {
             return null
         }
 

@@ -54,7 +54,6 @@ fun TvRoyalSplashScreen(
     onOpenWebsite: (String) -> Unit,
     onOpenTelegram: (String) -> Unit,
     onManagePlaylists: () -> Unit,
-    onContinueOffline: () -> Unit,
     onExitApp: () -> Unit,
     onDismissExitDialog: () -> Unit,
     modifier: Modifier = Modifier,
@@ -90,25 +89,23 @@ fun TvRoyalSplashScreen(
                 modifier = Modifier.align(Alignment.TopStart),
             )
 
-            if (state.macAddress.isNotBlank() || state.deviceKey.isNotBlank()) {
-                Column(
-                    horizontalAlignment = Alignment.End,
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                    modifier = Modifier.align(Alignment.TopEnd),
-                ) {
-                    Text(
-                        text = stringResource(string.feat_splash_mac_value, state.macAddress),
-                        color = RoyalGoldColors.White,
-                        fontFamily = RoyalFonts.Regular,
-                        fontSize = 12.sp,
-                    )
-                    Text(
-                        text = stringResource(string.feat_splash_device_key_value, state.deviceKey),
-                        color = RoyalGoldColors.White,
-                        fontFamily = RoyalFonts.Regular,
-                        fontSize = 12.sp,
-                    )
-                }
+            Column(
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.align(Alignment.TopEnd),
+            ) {
+                Text(
+                    text = stringResource(string.feat_splash_mac_value, state.macAddress),
+                    color = RoyalGoldColors.White,
+                    fontFamily = RoyalFonts.Regular,
+                    fontSize = 12.sp,
+                )
+                Text(
+                    text = stringResource(string.feat_splash_device_key_value, state.deviceKey),
+                    color = RoyalGoldColors.White,
+                    fontFamily = RoyalFonts.Regular,
+                    fontSize = 12.sp,
+                )
             }
 
             Column(
@@ -118,7 +115,11 @@ fun TvRoyalSplashScreen(
             ) {
                 RoyalCrownLogo(modifier = Modifier.size(width = 240.dp, height = 144.dp))
                 Spacer(Modifier.height(22.dp))
-                RoyalGifLoader(modifier = Modifier.size(56.dp))
+                if (state.isLoaderVisible) {
+                    RoyalGifLoader(modifier = Modifier.size(56.dp))
+                } else {
+                    Spacer(Modifier.size(56.dp))
+                }
                 Spacer(Modifier.height(14.dp))
 
                 val fraction = (state.progressPercent.coerceIn(0, 100)) / 100f
@@ -187,7 +188,6 @@ fun TvRoyalSplashScreen(
                 TvRoyalNetworkErrorModal(
                     dialog = dialog,
                     onRetry = onReload,
-                    onContinueOffline = onContinueOffline,
                     onManagePlaylists = onManagePlaylists,
                     onExit = onExitApp,
                 )
@@ -505,7 +505,6 @@ private fun TvRoyalSubscriptionModal(
 private fun TvRoyalNetworkErrorModal(
     dialog: RoyalDialogState.NetworkError,
     onRetry: () -> Unit,
-    onContinueOffline: () -> Unit,
     onManagePlaylists: () -> Unit,
     onExit: () -> Unit,
 ) {
@@ -572,14 +571,6 @@ private fun TvRoyalNetworkErrorModal(
                     focusRequester = primaryFocus,
                     modifier = Modifier.weight(1f),
                 )
-                if (dialog.hasLocalPlaylists) {
-                    TvGoldActionButton(
-                        label = stringResource(string.feat_splash_action_open_home),
-                        onClick = onContinueOffline,
-                        drawableRes = RoyalFoundationR.drawable.btn_fav_bg_gold,
-                        modifier = Modifier.weight(1f),
-                    )
-                }
                 TvGoldActionButton(
                     label = stringResource(string.feat_splash_action_manage_playlists),
                     onClick = onManagePlaylists,

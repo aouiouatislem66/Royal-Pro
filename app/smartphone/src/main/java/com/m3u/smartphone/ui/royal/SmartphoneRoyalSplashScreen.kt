@@ -55,7 +55,6 @@ fun SmartphoneRoyalSplashScreen(
     onOpenWebsite: (String) -> Unit,
     onOpenTelegram: (String) -> Unit,
     onManagePlaylists: () -> Unit,
-    onContinueOffline: () -> Unit,
     onExitApp: () -> Unit,
     onDismissExitDialog: () -> Unit,
     modifier: Modifier = Modifier,
@@ -89,25 +88,23 @@ fun SmartphoneRoyalSplashScreen(
                 modifier = Modifier.align(Alignment.TopStart),
             )
 
-            if (state.macAddress.isNotBlank() || state.deviceKey.isNotBlank()) {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                    horizontalAlignment = Alignment.End,
-                    modifier = Modifier.align(Alignment.TopEnd),
-                ) {
-                    Text(
-                        text = stringResource(string.feat_splash_mac_value, state.macAddress),
-                        color = RoyalGoldColors.White,
-                        fontFamily = RoyalFonts.Numbers,
-                        fontSize = 11.sp,
-                    )
-                    Text(
-                        text = stringResource(string.feat_splash_device_key_value, state.deviceKey),
-                        color = RoyalGoldColors.Yellow,
-                        fontFamily = RoyalFonts.Numbers,
-                        fontSize = 11.sp,
-                    )
-                }
+            Column(
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+                horizontalAlignment = Alignment.End,
+                modifier = Modifier.align(Alignment.TopEnd),
+            ) {
+                Text(
+                    text = stringResource(string.feat_splash_mac_value, state.macAddress),
+                    color = RoyalGoldColors.White,
+                    fontFamily = RoyalFonts.Numbers,
+                    fontSize = 11.sp,
+                )
+                Text(
+                    text = stringResource(string.feat_splash_device_key_value, state.deviceKey),
+                    color = RoyalGoldColors.Yellow,
+                    fontFamily = RoyalFonts.Numbers,
+                    fontSize = 11.sp,
+                )
             }
 
             Column(
@@ -123,7 +120,11 @@ fun SmartphoneRoyalSplashScreen(
                     modifier = Modifier.size(width = 180.dp, height = 104.dp),
                 )
                 Spacer(Modifier.height(14.dp))
-                RoyalGifLoader(modifier = Modifier.size(44.dp))
+                if (state.isLoaderVisible) {
+                    RoyalGifLoader(modifier = Modifier.size(44.dp))
+                } else {
+                    Spacer(Modifier.size(44.dp))
+                }
                 Spacer(Modifier.height(14.dp))
 
                 // Exact 3dp bar matching activity_main.xml progress feel without Material rounding overrides
@@ -192,7 +193,6 @@ fun SmartphoneRoyalSplashScreen(
             SmartphoneNetworkErrorDialog(
                 dialog = dialog,
                 onRetry = onReload,
-                onContinueOffline = onContinueOffline,
                 onManagePlaylists = onManagePlaylists,
                 onExit = onExitApp,
             )
@@ -488,7 +488,6 @@ private fun SmartphoneSubscriptionDialog(
 private fun SmartphoneNetworkErrorDialog(
     dialog: RoyalDialogState.NetworkError,
     onRetry: () -> Unit,
-    onContinueOffline: () -> Unit,
     onManagePlaylists: () -> Unit,
     onExit: () -> Unit,
 ) {
@@ -557,15 +556,9 @@ private fun SmartphoneNetworkErrorDialog(
                         modifier = Modifier.weight(1f),
                     )
                     SmartphoneXmlButton(
-                        label = stringResource(
-                            if (dialog.hasLocalPlaylists) {
-                                string.feat_splash_action_open_home
-                            } else {
-                                string.feat_splash_action_manage_playlists
-                            },
-                        ),
+                        label = stringResource(string.feat_splash_action_manage_playlists),
                         drawableRes = RoyalFoundationR.drawable.btn_fav_bg_gold,
-                        onClick = if (dialog.hasLocalPlaylists) onContinueOffline else onManagePlaylists,
+                        onClick = onManagePlaylists,
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -573,12 +566,6 @@ private fun SmartphoneNetworkErrorDialog(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    SmartphoneXmlButton(
-                        label = stringResource(string.feat_splash_action_manage_playlists),
-                        drawableRes = RoyalFoundationR.drawable.btn_reload_bg,
-                        onClick = onManagePlaylists,
-                        modifier = Modifier.weight(1f),
-                    )
                     SmartphoneXmlButton(
                         label = stringResource(string.feat_splash_action_exit),
                         drawableRes = RoyalFoundationR.drawable.btn_reload_bg,

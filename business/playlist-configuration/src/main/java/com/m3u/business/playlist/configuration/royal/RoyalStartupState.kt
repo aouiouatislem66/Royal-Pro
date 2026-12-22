@@ -8,6 +8,7 @@ import com.m3u.core.foundation.royal.RoyalDeviceFormFactor
 import com.m3u.core.foundation.royal.RoyalUrlEntry
 import com.m3u.core.foundation.royal.StalkerPortalConfig
 import com.m3u.core.foundation.royal.StalkerPortalSessionState
+import com.m3u.core.foundation.royal.WordModels
 import com.m3u.data.database.model.Playlist
 
 enum class RoyalSplashStage {
@@ -40,6 +41,7 @@ sealed interface RoyalDialogState {
     @Immutable
     data class SubscriptionNotice(
         val kind: RoyalNoticeKind,
+        val dialogState: Int,
         val title: String,
         val description: String,
         val macAddress: String,
@@ -71,17 +73,24 @@ sealed interface RoyalRouteTarget {
 data class RoyalStartupUiState(
     val progressPercent: Int = 0,
     val stage: RoyalSplashStage = RoyalSplashStage.IDENTITY,
+    val isLoaderVisible: Boolean = true,
     val syncedChannelCount: Int = 0,
     val macAddress: String = "",
     val deviceKey: String = "",
     val formFactor: RoyalDeviceFormFactor = RoyalDeviceFormFactor.MOBILE,
+    val deviceTag: String = "",
     val densityLabel: String = "",
     val languageCode: String = "en",
+    val words: WordModels = WordModels(),
     val isFromCache: Boolean = false,
     val dialog: RoyalDialogState = RoyalDialogState.None,
     val routeTarget: RoyalRouteTarget? = null,
     val statusMessage: String? = null,
-)
+    val toastMessage: String? = null,
+) {
+    val isStartupInProgress: Boolean
+        get() = isLoaderVisible || stage != RoyalSplashStage.READY
+}
 
 enum class RoyalManualSourceType {
     M3U,

@@ -3,6 +3,7 @@ package com.m3u.core.foundation.royal
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -78,5 +79,35 @@ class RoyalJsonParserTest {
         assertEquals(model.macAddress, decoded.macAddress)
         assertEquals(model.deviceKey, decoded.deviceKey)
         assertEquals(model.urls, decoded.urls)
+    }
+
+    @Test
+    fun `rejects empty data envelope and unrecognized error payload`() {
+        assertFailsWith<IllegalArgumentException> {
+            RoyalJsonParser.parseAuthResponse("""{"data": ""}""")
+        }
+        assertFailsWith<IllegalArgumentException> {
+            RoyalJsonParser.parseAuthResponse("""{"error": "server unavailable"}""")
+        }
+    }
+
+    @Test
+    fun `parses languages json asset and resolves words by language code`() {
+        val raw = """
+            [
+              {
+                "code": "fr",
+                "name": "French",
+                "words": {
+                  "playlist_is_not_working": "La playlist ne fonctionne pas",
+                  "days": "jours"
+                }
+              }
+            ]
+        """.trimIndent()
+        val languages = RoyalJsonParser.parseLanguages(raw)
+        val frWords = RoyalJsonParser.resolveWordsForLanguage(languages, "fr")
+        assertEquals("La playlist ne fonctionne pas", frWords.playlistIsNotWorking)
+        assertEquals("jours", frWords.days)
     }
 }

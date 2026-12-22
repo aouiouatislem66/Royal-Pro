@@ -2,6 +2,7 @@ package com.m3u.smartphone.ui.royal
 
 import android.app.Activity
 import android.content.Intent
+import android.util.Log
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
@@ -11,7 +12,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.m3u.business.channel.royal.RoyalLiveViewModel
@@ -25,7 +25,6 @@ import com.m3u.business.playlist.configuration.royal.RoyalStartupViewModel
 import com.m3u.core.foundation.royal.StalkerPortalConfig
 import com.m3u.core.foundation.royal.ui.exitApplicationCleanly
 import com.m3u.core.foundation.royal.ui.openExternalUrlSafely
-import com.m3u.i18n.R.string
 import com.m3u.smartphone.ChangePlaylistActivity
 import com.m3u.smartphone.ui.AppViewModel
 
@@ -42,10 +41,10 @@ private enum class SmartphoneRoyalDestination {
 @Composable
 fun SmartphoneRoyalRoot(
     @Suppress("UNUSED_PARAMETER") appViewModel: AppViewModel,
-    skipSplash: Boolean,
+    permissionsReady: Boolean,
 ) {
     val context = LocalContext.current
-    var enteredHome by remember(skipSplash) { mutableStateOf(skipSplash) }
+    var enteredHome by remember { mutableStateOf(false) }
     var destination by remember { mutableStateOf(SmartphoneRoyalDestination.HOME) }
     var activeStalkerConfig by remember { mutableStateOf<StalkerPortalConfig?>(null) }
 
@@ -261,36 +260,50 @@ fun SmartphoneRoyalRoot(
 
     val startupViewModel: RoyalStartupViewModel = hiltViewModel()
     val state by startupViewModel.state.collectAsStateWithLifecycle()
-    val playlistFailedText = stringResource(string.feat_splash_playlist_failed)
+
+    LaunchedEffect(permissionsReady) {
+        if (permissionsReady) {
+            startupViewModel.onPermissionsReady()
+        }
+    }
+
+    LaunchedEffect(state.toastMessage) {
+        val message = state.toastMessage ?: return@LaunchedEffect
+        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+        startupViewModel.consumeToastMessage()
+    }
 
     BackHandler(enabled = true) {
         startupViewModel.onBackPressed()
     }
 
-    LaunchedEffect(state.routeTarget) {
-        when (val target = state.routeTarget) {
-            null -> Unit
+    LaunchedEffect(state.routeTarget, state.isStartupInProgress) {
+        val target = state.routeTarget ?: return@LaunchedEffect
+        when (target) {
             RoyalRouteTarget.MainHome -> {
+                if (state.isStartupInProgress) return@LaunchedEffect
+                Log.d("RoyalStartup", "phone_route ts=${System.currentTimeMillis()} target=MainHome")
                 startupViewModel.consumeRouteTarget()
                 destination = SmartphoneRoyalDestination.HOME
                 enteredHome = true
             }
 
             RoyalRouteTarget.ChangePlaylist -> {
-                if (state.statusMessage != null) {
-                    Toast.makeText(context, playlistFailedText, Toast.LENGTH_SHORT).show()
-                }
+                Log.d("RoyalStartup", "phone_route ts=${System.currentTimeMillis()} target=ChangePlaylist")
                 startupViewModel.consumeRouteTarget()
                 context.startActivity(Intent(context, ChangePlaylistActivity::class.java))
                 (context as? Activity)?.finish()
             }
 
             is RoyalRouteTarget.StalkerPortal -> {
+                if (state.isStartupInProgress) return@LaunchedEffect
+                Log.d("RoyalStartup", "phone_route ts=${System.currentTimeMillis()} target=StalkerPortal")
                 startupViewModel.consumeRouteTarget()
                 activeStalkerConfig = target.config
             }
 
             RoyalRouteTarget.ExitApp -> {
+                Log.d("RoyalStartup", "phone_route ts=${System.currentTimeMillis()} target=ExitApp")
                 startupViewModel.consumeRouteTarget()
                 (context as? Activity)?.let(::exitApplicationCleanly)
             }
@@ -304,7 +317,6 @@ fun SmartphoneRoyalRoot(
         onOpenWebsite = { url -> openExternalUrlSafely(context, url) },
         onOpenTelegram = { url -> openExternalUrlSafely(context, url) },
         onManagePlaylists = startupViewModel::openChangePlaylist,
-        onContinueOffline = startupViewModel::continueOfflineToHome,
         onExitApp = {
             (context as? Activity)?.let(::exitApplicationCleanly)
         },

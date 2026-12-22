@@ -38,7 +38,11 @@ data class RoyalDeviceIdentity(
     val deviceKey: String,
     val formFactor: RoyalDeviceFormFactor,
     val densityLabel: String,
-)
+    val appVersion: String = ROYAL_APP_VERSION,
+) {
+    val deviceTag: String
+        get() = "${formFactor.apiAppType}_$appVersion"
+}
 
 @Immutable
 data class RoyalUrlEntry(
@@ -74,6 +78,12 @@ data class AppInfoModel(
     val subtitleUrl: String = ROYAL_DEFAULT_SUBTITLE_URL,
     val macRegistered: Boolean = false,
     val testingModel: AndroidTestingModel = AndroidTestingModel(),
+    val banned: Boolean = false,
+    val msgActive: Boolean = false,
+    val msgTitle: String = "",
+    val msgBody: String = "",
+    val tgActive: Boolean = false,
+    val tgUrl: String = "",
 )
 
 @Immutable

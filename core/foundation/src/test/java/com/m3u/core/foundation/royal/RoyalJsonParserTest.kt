@@ -126,4 +126,10 @@ class RoyalJsonParserTest {
         assertEquals("Playlist failed", fallbackWords.playlistIsNotWorking)
         assertEquals(WordModels(), RoyalJsonParser.resolveWordsForLanguage(emptyList(), "en"))
     }
+
+    @Test
+    fun `rejects error json missing data and blank data field`() {
+        assertTrue(runCatching { RoyalJsonParser.parseAuthResponse("""{"error":"forbidden"}""") }.isFailure)
+        assertTrue(runCatching { RoyalJsonParser.parseAuthResponse("""{"data":"   "}""") }.isFailure)
+    }
 }

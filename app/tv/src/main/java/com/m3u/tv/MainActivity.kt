@@ -3,6 +3,7 @@ package com.m3u.tv
 import android.content.Intent
 import android.graphics.Color as AndroidColor
 import android.os.Bundle
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -34,6 +35,7 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         if (intent.getBooleanExtra(EXTRA_ROYAL_SKIP_SPLASH, false)) {
+            intent.removeExtra(EXTRA_ROYAL_SKIP_SPLASH)
             skipSplash = true
         }
         if (BuildConfig.DEBUG && intent.getBooleanExtra(EXTRA_ROYAL_SHOW_CRASH_GUARD, false)) {
@@ -43,7 +45,16 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enforceRoyalLandscape(this)
-        skipSplash = intent?.getBooleanExtra(EXTRA_ROYAL_SKIP_SPLASH, false) == true
+        val fromChangePlaylist = savedInstanceState == null &&
+            intent?.getBooleanExtra(EXTRA_ROYAL_SKIP_SPLASH, false) == true
+        if (fromChangePlaylist) {
+            intent?.removeExtra(EXTRA_ROYAL_SKIP_SPLASH)
+        }
+        skipSplash = fromChangePlaylist
+        Log.d(
+            "RoyalStartup",
+            "onCreate variant=tv skipSplash=$skipSplash ts=${System.currentTimeMillis()}",
+        )
         if (BuildConfig.DEBUG) {
             pendingCrash = RoyalDebugCrashStore.readPendingCrash(this)
         }

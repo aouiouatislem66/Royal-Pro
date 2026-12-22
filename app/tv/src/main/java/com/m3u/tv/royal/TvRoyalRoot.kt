@@ -2,6 +2,7 @@ package com.m3u.tv.royal
 
 import android.app.Activity
 import android.content.Intent
+import android.util.Log
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
@@ -268,9 +269,19 @@ fun TvRoyalRoot(
         startupViewModel.consumeToastMessage()
     }
 
-    LaunchedEffect(state.routeTarget) {
-        when (val target = state.routeTarget) {
-            null -> Unit
+    LaunchedEffect(state.routeTarget, state.stage, state.isLoaderVisible) {
+        val target = state.routeTarget ?: return@LaunchedEffect
+        val blocksEarlyRoute = target == RoyalRouteTarget.MainHome ||
+            target is RoyalRouteTarget.StalkerPortal
+        if (blocksEarlyRoute && state.isStartupInProgress) {
+            return@LaunchedEffect
+        }
+        Log.d(
+            "RoyalStartup",
+            "route_target ui=tv target=${target::class.java.simpleName} " +
+                "stage=${state.stage} loader=${state.isLoaderVisible}",
+        )
+        when (target) {
             RoyalRouteTarget.MainHome -> {
                 startupViewModel.consumeRouteTarget()
                 destination = TvRoyalDestination.HOME

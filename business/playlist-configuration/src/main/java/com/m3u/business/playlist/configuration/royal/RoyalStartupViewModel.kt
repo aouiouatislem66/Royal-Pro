@@ -1,5 +1,6 @@
 package com.m3u.business.playlist.configuration.royal
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.m3u.core.foundation.royal.AppInfoModel
@@ -36,6 +37,7 @@ class RoyalStartupViewModel @Inject constructor(
     private var startupJob: Job? = null
     private var latestAppInfo: AppInfoModel? = null
     private var failedAttempts: Int = 0
+    private var startupStartedAtMs: Long = 0L
 
     init {
         start()
@@ -44,6 +46,7 @@ class RoyalStartupViewModel @Inject constructor(
     fun start() {
         startupJob?.cancel()
         failedAttempts = 0
+        startupStartedAtMs = System.currentTimeMillis()
         startupJob = viewModelScope.launch {
             // Step 1: Display Splash UI with loader.gif visible and empty MAC/Key until auth returns.
             _state.update {
@@ -74,6 +77,7 @@ class RoyalStartupViewModel @Inject constructor(
                     languageCode = languageCode,
                     words = words,
                     stage = RoyalSplashStage.AUTH,
+                    isLoaderVisible = true,
                 )
             }
 
@@ -99,6 +103,10 @@ class RoyalStartupViewModel @Inject constructor(
                     is RoyalAuthOutcome.Failed -> {
                         failedAttempts += 1
                         if (failedAttempts >= MAX_AUTH_FAILURE_RETRIES) {
+                            logStartup(
+                                "eval_done elapsedMs=${elapsedSinceStartMs()} outcome=network_error " +
+                                    "attempts=$failedAttempts reason=${authOutcome.reason}",
+                            )
                             _state.update { current ->
                                 current.copy(
                                     isLoaderVisible = false,
@@ -122,6 +130,10 @@ class RoyalStartupViewModel @Inject constructor(
 
             // Step 3 Ban check: if banned == true, hide loader, show Ban Dialog, and STOP.
             if (authenticatedOutcome.response.banned) {
+                logStartup(
+                    "eval_done elapsedMs=${elapsedSinceStartMs()} decision=ShowBanned " +
+                        "fromCache=${authenticatedOutcome.fromCache}",
+                )
                 _state.update { current ->
                     current.copy(
                         progressPercent = 70,
@@ -160,6 +172,11 @@ class RoyalStartupViewModel @Inject constructor(
                 banned = false,
                 appInfo = appInfo,
                 words = words,
+            )
+            logStartup(
+                "eval_done elapsedMs=${elapsedSinceStartMs()} decision=${decision::class.java.simpleName} " +
+                    "fromCache=${authenticatedOutcome.fromCache} urls=${appInfo.urls.size} " +
+                    "expireDate=${appInfo.expiredDate}",
             )
             when (decision) {
                 is RoyalSubscriptionDecision.ShowBanned -> {
@@ -241,6 +258,9 @@ class RoyalStartupViewModel @Inject constructor(
 
     fun openChangePlaylist() {
         startupJob?.cancel()
+        logStartup(
+            "route_target elapsedMs=${elapsedSinceStartMs()} target=ChangePlaylist reason=explicit_or_cancel",
+        )
         _state.update {
             it.copy(
                 progressPercent = 100,
@@ -254,17 +274,8 @@ class RoyalStartupViewModel @Inject constructor(
     }
 
     fun continueOfflineToHome() {
-        startupJob?.cancel()
-        _state.update {
-            it.copy(
-                progressPercent = 100,
-                stage = RoyalSplashStage.READY,
-                isLoaderVisible = false,
-                dialog = RoyalDialogState.None,
-                showExitDialog = false,
-                routeTarget = RoyalRouteTarget.MainHome,
-            )
-        }
+        // Never allow bypassing auth/playlist validation straight to Home; route to ChangePlaylist instead.
+        openChangePlaylist()
     }
 
     // Step 7: Back Key on Splash
@@ -293,6 +304,7 @@ class RoyalStartupViewModel @Inject constructor(
 
     fun confirmExit() {
         startupJob?.cancel()
+        logStartup("route_target elapsedMs=${elapsedSinceStartMs()} target=ExitApp")
         _state.update {
             it.copy(
                 isLoaderVisible = false,
@@ -337,9 +349,10 @@ class RoyalStartupViewModel @Inject constructor(
             entry = entry,
             fallbackMac = current.macAddress,
         )
+        var callbackSuccess: Boolean? = null
         val result = syncCoordinator.syncAndPrepareTarget(
             target = target,
-            forceRefresh = false,
+            forceRefresh = true,
             onChannelCount = { count ->
                 _state.update { state ->
                     state.copy(
@@ -348,17 +361,21 @@ class RoyalStartupViewModel @Inject constructor(
                     )
                 }
             },
+            onPlaylistLoaded = { success ->
+                callbackSuccess = success
+            },
         )
-        when (result) {
-            is RoyalSyncResult.RoutedToHome -> onPlaylistLoaded(success = true)
-            is RoyalSyncResult.RoutedToStalker -> onPlaylistLoaded(
+        val loadedOk = callbackSuccess == true && result !is RoyalSyncResult.Failed
+        when {
+            loadedOk && result is RoyalSyncResult.RoutedToHome -> onPlaylistLoaded(success = true)
+            loadedOk && result is RoyalSyncResult.RoutedToStalker -> onPlaylistLoaded(
                 success = true,
                 stalkerConfig = result.config,
             )
 
-            is RoyalSyncResult.Failed -> onPlaylistLoaded(
+            else -> onPlaylistLoaded(
                 success = false,
-                failureMessage = result.message,
+                failureMessage = (result as? RoyalSyncResult.Failed)?.message ?: "Playlist validation failed.",
             )
         }
     }
@@ -375,6 +392,9 @@ class RoyalStartupViewModel @Inject constructor(
             } else {
                 RoyalRouteTarget.MainHome
             }
+            logStartup(
+                "route_target elapsedMs=${elapsedSinceStartMs()} target=${destination::class.java.simpleName} success=true",
+            )
             _state.update { current ->
                 current.copy(
                     progressPercent = 100,
@@ -384,6 +404,9 @@ class RoyalStartupViewModel @Inject constructor(
                 )
             }
         } else {
+            logStartup(
+                "route_target elapsedMs=${elapsedSinceStartMs()} target=ChangePlaylist success=false error=$failureMessage",
+            )
             _state.update { current ->
                 current.copy(
                     progressPercent = 100,
@@ -397,7 +420,15 @@ class RoyalStartupViewModel @Inject constructor(
         }
     }
 
+    private fun elapsedSinceStartMs(): Long =
+        (System.currentTimeMillis() - startupStartedAtMs).coerceAtLeast(0L)
+
+    private fun logStartup(message: String) {
+        runCatching { Log.d(LOG_TAG, message) }
+    }
+
     companion object {
+        const val LOG_TAG = "RoyalStartup"
         const val MAX_AUTH_FAILURE_RETRIES = 3
         const val NETWORK_ERROR_TOAST = "Network Error! Please check your internet connection!"
     }

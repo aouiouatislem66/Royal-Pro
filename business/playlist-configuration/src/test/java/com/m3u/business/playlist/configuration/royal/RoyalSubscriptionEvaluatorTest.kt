@@ -156,4 +156,18 @@ class RoyalSubscriptionEvaluatorTest {
         assertEquals("Two", RoyalSubscriptionEvaluator.resolveAutoRouteEntry(multi, selectedIndex = 1, isAmazon = false)?.name)
         assertEquals("Two", RoyalSubscriptionEvaluator.resolveAutoRouteEntry(multi, selectedIndex = 99, isAmazon = false)?.name)
     }
+
+    @Test
+    fun `startup state keeps splash gate active until READY and loader hidden`() {
+        val initial = RoyalStartupUiState()
+        assertTrue(initial.isLoaderVisible)
+        assertTrue(initial.isStartupInProgress)
+        assertEquals("", initial.macAddress)
+        assertEquals("", initial.deviceKey)
+
+        assertTrue(initial.copy(stage = RoyalSplashStage.AUTH, isLoaderVisible = true).isStartupInProgress)
+        assertTrue(initial.copy(stage = RoyalSplashStage.SYNC, isLoaderVisible = true).isStartupInProgress)
+        assertTrue(initial.copy(stage = RoyalSplashStage.READY, isLoaderVisible = true).isStartupInProgress)
+        assertFalse(initial.copy(stage = RoyalSplashStage.READY, isLoaderVisible = false).isStartupInProgress)
+    }
 }

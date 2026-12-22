@@ -26,20 +26,27 @@ object RoyalJsonParser {
             is JsonObject -> dataElement
             is JsonPrimitive -> {
                 val rawData = dataElement.contentOrNull.orEmpty().trim()
-                if (rawData.isEmpty()) {
-                    outer
-                } else {
-                    val decoded = runCatching {
-                        RoyalPayloadCodec.decodeObfuscated(rawData)
-                    }.getOrElse {
-                        if (rawData.startsWith("{")) rawData else throw it
-                    }
-                    json.parseToJsonElement(decoded) as? JsonObject
-                        ?: error("Decoded auth payload is not a JSON object.")
+                require(rawData.isNotEmpty()) { "Auth response data field is empty." }
+                val decoded = runCatching {
+                    RoyalPayloadCodec.decodeObfuscated(rawData)
+                }.getOrElse {
+                    if (rawData.startsWith("{")) rawData else throw it
                 }
+                json.parseToJsonElement(decoded) as? JsonObject
+                    ?: error("Decoded auth payload is not a JSON object.")
             }
 
-            else -> outer
+            null -> {
+                val hasKnownAuthField = outer.containsKey("banned") ||
+                    outer.containsKey("mac_address") ||
+                    outer.containsKey("device_key") ||
+                    outer.containsKey("expire_date") ||
+                    outer.containsKey("urls")
+                require(hasKnownAuthField) { "Auth response missing data payload." }
+                outer
+            }
+
+            else -> error("Unsupported auth response data format.")
         }
 
         val appInfo = parseAppInfoObject(payload)

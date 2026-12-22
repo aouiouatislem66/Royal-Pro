@@ -4,6 +4,7 @@ import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Color as AndroidColor
 import android.os.Bundle
+import android.util.Log
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -48,6 +49,7 @@ class MainActivity : AppCompatActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         if (intent.getBooleanExtra(EXTRA_ROYAL_SKIP_SPLASH, false)) {
+            intent.removeExtra(EXTRA_ROYAL_SKIP_SPLASH)
             skipSplash = true
         }
         if (BuildConfig.DEBUG && intent.getBooleanExtra(EXTRA_ROYAL_SHOW_CRASH_GUARD, false)) {
@@ -62,7 +64,16 @@ class MainActivity : AppCompatActivity() {
             navigationBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
         )
         enforceRoyalLandscape(this)
-        skipSplash = intent?.getBooleanExtra(EXTRA_ROYAL_SKIP_SPLASH, false) == true
+        val fromChangePlaylist = savedInstanceState == null &&
+            intent?.getBooleanExtra(EXTRA_ROYAL_SKIP_SPLASH, false) == true
+        if (fromChangePlaylist) {
+            intent?.removeExtra(EXTRA_ROYAL_SKIP_SPLASH)
+        }
+        skipSplash = fromChangePlaylist
+        Log.d(
+            "RoyalStartup",
+            "onCreate variant=smartphone skipSplash=$skipSplash ts=${System.currentTimeMillis()}",
+        )
         if (BuildConfig.DEBUG) {
             pendingCrash = RoyalDebugCrashStore.readPendingCrash(this)
         }

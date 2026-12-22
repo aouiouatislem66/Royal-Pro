@@ -1,5 +1,6 @@
 package com.m3u.data.royal
 
+import android.util.Log
 import com.m3u.core.foundation.royal.AppInfoModel
 import com.m3u.core.foundation.royal.ROYAL_APP_VERSION
 import com.m3u.core.foundation.royal.ROYAL_AUTH_PATH_PREFIX
@@ -8,7 +9,7 @@ import com.m3u.core.foundation.royal.ROYAL_PRIMARY_API_URL
 import com.m3u.core.foundation.royal.RoyalAuthResponse
 import com.m3u.core.foundation.royal.RoyalJsonParser
 import com.m3u.core.foundation.royal.RoyalPayloadCodec
-import com.m3u.data.api.OkhttpClient
+import com.m3u.data.api.ProviderOkhttpClient
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 import java.util.concurrent.TimeUnit
@@ -25,7 +26,7 @@ import timber.log.Timber
 
 @Singleton
 internal class RoyalAuthRepositoryImpl @Inject constructor(
-    @OkhttpClient(true) okHttpClient: OkHttpClient,
+    @ProviderOkhttpClient okHttpClient: OkHttpClient,
     private val preferencesStore: RoyalPreferencesStore,
     private val headerProvider: RoyalAuthHeaderProvider,
 ) : RoyalAuthRepository {
@@ -35,6 +36,7 @@ internal class RoyalAuthRepositoryImpl @Inject constructor(
         .readTimeout(TIMEOUT_SECONDS, TimeUnit.SECONDS)
         .writeTimeout(TIMEOUT_SECONDS, TimeUnit.SECONDS)
         .callTimeout(TIMEOUT_SECONDS, TimeUnit.SECONDS)
+        .retryOnConnectionFailure(false)
         .build()
 
     private val endpoints = listOf(
@@ -45,17 +47,28 @@ internal class RoyalAuthRepositoryImpl @Inject constructor(
     override suspend fun authenticate(
         onAttemptProgress: (attempt: Int, maxAttempts: Int) -> Unit,
     ): RoyalAuthOutcome = withContext(Dispatchers.IO) {
+        val authStartedAtMs = System.currentTimeMillis()
         val identity = preferencesStore.ensureDeviceIdentity()
         val languageCode = preferencesStore.getLanguageCode()
         val totalAttempts = endpoints.size * ATTEMPTS_PER_SERVER
         var attemptNumber = 0
         var lastError = "Unable to connect to Royal Pro server."
 
+        logStartup(
+            "auth_start endpoints=${endpoints.joinToString(",")} " +
+                "appType=${identity.formFactor.apiAppType} version=$ROYAL_APP_VERSION lang=$languageCode",
+        )
+
         for (rawEndpoint in endpoints) {
             val baseUrl = rawEndpoint.trimEnd('/')
             repeat(ATTEMPTS_PER_SERVER) { serverAttempt ->
                 attemptNumber += 1
                 onAttemptProgress(attemptNumber, totalAttempts)
+                val attemptStartedAtMs = System.currentTimeMillis()
+                logStartup(
+                    "auth_start attempt=$attemptNumber/$totalAttempts " +
+                        "server=$baseUrl serverAttempt=${serverAttempt + 1}/$ATTEMPTS_PER_SERVER",
+                )
                 try {
                     val queryPayload = RoyalPayloadCodec.buildAuthQueryPayload(
                         androidId = identity.androidId,
@@ -87,14 +100,15 @@ internal class RoyalAuthRepositoryImpl @Inject constructor(
                     }
 
                     client.newCall(requestBuilder.build()).execute().use { response ->
-                        // ApiModule interceptor converts exceptions into synthetic HTTP 999 responses.
+                        val attemptElapsedMs = System.currentTimeMillis() - attemptStartedAtMs
                         if (!response.isSuccessful) {
                             lastError = "HTTP ${response.code}: ${response.message}"
                             timber.w(
-                                "Auth attempt %d/%d failed against %s: %s",
+                                "Auth attempt %d/%d failed against %s in %dms: %s",
                                 serverAttempt + 1,
                                 ATTEMPTS_PER_SERVER,
                                 baseUrl,
+                                attemptElapsedMs,
                                 lastError,
                             )
                         } else {
@@ -106,6 +120,14 @@ internal class RoyalAuthRepositoryImpl @Inject constructor(
                                 if (!parsed.banned) {
                                     preferencesStore.syncFromAuthResponse(parsed)
                                 }
+                                val totalElapsedMs = System.currentTimeMillis() - authStartedAtMs
+                                logStartup(
+                                    "auth_done elapsedMs=$totalElapsedMs fromCache=false " +
+                                        "server=$baseUrl banned=${parsed.banned} " +
+                                        "urls=${parsed.appInfo.urls.size} " +
+                                        "macPresent=${parsed.appInfo.macAddress.isNotBlank()} " +
+                                        "keyPresent=${parsed.appInfo.deviceKey.isNotBlank()}",
+                                )
                                 return@withContext RoyalAuthOutcome.Authenticated(
                                     response = parsed,
                                     fromCache = false,
@@ -116,20 +138,30 @@ internal class RoyalAuthRepositoryImpl @Inject constructor(
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (exception: Exception) {
+                    val attemptElapsedMs = System.currentTimeMillis() - attemptStartedAtMs
                     lastError = exception.message ?: exception::class.java.simpleName
                     timber.w(
                         exception,
-                        "Auth attempt %d/%d threw against %s",
+                        "Auth attempt %d/%d threw against %s after %dms",
                         serverAttempt + 1,
                         ATTEMPTS_PER_SERVER,
                         baseUrl,
+                        attemptElapsedMs,
                     )
                 }
             }
         }
 
+        // Only consult log.txt / prefs cache AFTER both primary and fallback servers fail or time out.
         val cached = preferencesStore.readCachedAppInfo()
+        val totalElapsedMs = System.currentTimeMillis() - authStartedAtMs
         if (cached != null) {
+            logStartup(
+                "auth_done elapsedMs=$totalElapsedMs fromCache=true " +
+                    "banned=${cached.banned} urls=${cached.urls.size} " +
+                    "macPresent=${cached.macAddress.isNotBlank()} " +
+                    "keyPresent=${cached.deviceKey.isNotBlank()} lastError=$lastError",
+            )
             RoyalAuthOutcome.Authenticated(
                 response = RoyalAuthResponse(
                     banned = cached.banned,
@@ -139,13 +171,21 @@ internal class RoyalAuthRepositoryImpl @Inject constructor(
                 fromCache = true,
             )
         } else {
+            logStartup(
+                "auth_done elapsedMs=$totalElapsedMs fromCache=false outcome=failed reason=$lastError",
+            )
             RoyalAuthOutcome.Failed(lastError)
         }
     }
 
     override fun getCachedAppInfo(): AppInfoModel? = preferencesStore.readCachedAppInfo()
 
+    private fun logStartup(message: String) {
+        runCatching { Log.d(LOG_TAG, message) }
+    }
+
     private companion object {
+        const val LOG_TAG = "RoyalStartup"
         // 1 initial request + 1 retry per server before switching to fallback server.
         const val ATTEMPTS_PER_SERVER = 2
         const val TIMEOUT_SECONDS = 20L

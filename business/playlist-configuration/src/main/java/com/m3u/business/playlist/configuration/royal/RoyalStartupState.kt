@@ -90,7 +90,10 @@ data class RoyalStartupUiState(
     val routeTarget: RoyalRouteTarget? = null,
     val statusMessage: String? = null,
     val toastMessage: String? = null,
-)
+) {
+    val isStartupInProgress: Boolean
+        get() = isLoaderVisible || stage != RoyalSplashStage.READY
+}
 
 enum class RoyalManualSourceType {
     M3U,

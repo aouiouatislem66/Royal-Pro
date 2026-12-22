@@ -4,10 +4,10 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -27,9 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -37,18 +34,24 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.m3u.business.playlist.configuration.royal.RoyalHomeUiState
 import com.m3u.core.foundation.R as RoyalFoundationR
 import com.m3u.core.foundation.royal.ui.RoyalCrownLogo
+import com.m3u.core.foundation.royal.ui.RoyalFonts
 import com.m3u.core.foundation.royal.ui.RoyalGifLoader
 import com.m3u.core.foundation.royal.ui.RoyalGoldColors
 import com.m3u.core.foundation.royal.ui.RoyalSplashBackdrop
+import com.m3u.core.foundation.royal.ui.RoyalXmlSurface
+import com.m3u.core.foundation.royal.ui.royalXmlBackground
 import com.m3u.i18n.R.string
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.min
 import kotlinx.coroutines.delay
 
 @Composable
@@ -94,156 +97,172 @@ fun SmartphoneRoyalHomeScreen(
 
     RoyalSplashBackdrop(
         useHomeBackground = true,
-        applyDimScrim = true,
+        scrimColor = RoyalGoldColors.Black30,
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color(0x4D000000)),
-        ) {
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val scale = min(maxWidth.value / 490f, maxHeight.value / 295f).coerceIn(0.75f, 1.55f)
+            fun sdp(value: Float) = (value * scale).dp
+            fun ssp(value: Float) = (value * scale).sp
+
             Text(
                 text = clockText,
-                color = RoyalGoldColors.TextMuted,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium,
+                color = RoyalGoldColors.Gray,
+                fontFamily = RoyalFonts.Numbers,
+                fontSize = ssp(11f),
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(14.dp),
+                    .padding(sdp(15f)),
             )
 
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
-                modifier = Modifier
-                    .align(Alignment.Center)
-                    .padding(horizontal = 20.dp),
+                modifier = Modifier.align(Alignment.Center),
             ) {
                 RoyalCrownLogo(
                     useAlternateLogo = true,
                     modifier = Modifier
-                        .width(190.dp)
-                        .height(74.dp),
+                        .width(sdp(210f))
+                        .height(sdp(104f)),
                 )
 
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(sdp(6f)))
 
-                // Matches activity_home.xml in landscape for phone/tablet
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(sdp(10f)),
+                    verticalAlignment = Alignment.Top,
                 ) {
                     MobileHomeLargeTile(
                         label = stringResource(string.feat_royal_home_live),
                         iconRes = RoyalFoundationR.drawable.tv_icon_gold,
-                        badgeCount = state.liveCount,
+                        iconSize = sdp(60f),
+                        fontSize = ssp(13f),
                         onClick = onOpenLive,
                         modifier = Modifier
-                            .width(116.dp)
-                            .height(194.dp),
+                            .width(sdp(90f))
+                            .height(sdp(160f)),
                     )
 
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(sdp(10f))) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(sdp(10f))) {
                             MobileHomeMediumTile(
                                 label = stringResource(string.feat_royal_home_movies),
                                 iconRes = RoyalFoundationR.drawable.movie_icon_gold,
+                                iconSize = sdp(30f),
+                                fontSize = ssp(9f),
                                 onClick = onOpenMovies,
                                 modifier = Modifier
-                                    .width(96.dp)
-                                    .height(92.dp),
+                                    .width(sdp(70f))
+                                    .height(sdp(75f)),
                             )
                             MobileHomeMediumTile(
                                 label = stringResource(string.feat_royal_home_series),
                                 iconRes = RoyalFoundationR.drawable.icon_series_gold,
+                                iconSize = sdp(30f),
+                                fontSize = ssp(9f),
                                 onClick = onOpenSeries,
                                 modifier = Modifier
-                                    .width(96.dp)
-                                    .height(92.dp),
+                                    .width(sdp(70f))
+                                    .height(sdp(75f)),
                             )
                         }
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(sdp(10f))) {
                             MobileHomeMediumTile(
                                 label = stringResource(string.feat_royal_home_account),
                                 iconRes = RoyalFoundationR.drawable.account_icon_gold,
+                                iconSize = sdp(30f),
+                                fontSize = ssp(9f),
                                 onClick = onOpenAccount,
                                 modifier = Modifier
-                                    .width(96.dp)
-                                    .height(92.dp),
+                                    .width(sdp(70f))
+                                    .height(sdp(75f)),
                             )
                             MobileHomeMediumTile(
                                 label = stringResource(string.feat_royal_home_change_playlist),
                                 iconRes = RoyalFoundationR.drawable.change_m3u_icon_gold,
+                                iconSize = sdp(30f),
+                                fontSize = ssp(9f),
                                 onClick = onOpenChangePlaylist,
                                 modifier = Modifier
-                                    .width(96.dp)
-                                    .height(92.dp),
+                                    .width(sdp(70f))
+                                    .height(sdp(75f)),
                             )
                         }
                     }
 
                     Column(
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.width(236.dp),
+                        verticalArrangement = Arrangement.spacedBy(sdp(10f)),
+                        modifier = Modifier.width(sdp(200f)),
                     ) {
                         MobileHomeBannerTile(
                             state = state,
+                            titleSize = ssp(10f),
+                            bodySize = ssp(8f),
+                            metaSize = ssp(7f),
+                            iconSize = sdp(16f),
+                            padding = sdp(8f),
                             onClick = onOpenSports,
                             modifier = Modifier
-                                .fillMaxWidth()
-                                .height(138.dp),
+                                .width(sdp(200f))
+                                .height(sdp(115f))
+                                .clipToBounds(),
                         )
 
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(sdp(10f)),
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             MobileHomeSmallIconTile(
                                 label = stringResource(string.feat_royal_home_settings),
                                 iconRes = RoyalFoundationR.drawable.ic_setting_gold,
+                                iconSize = sdp(17f),
                                 onClick = onOpenSettings,
                                 modifier = Modifier
-                                    .weight(1f)
-                                    .height(46.dp),
+                                    .width(sdp(60f))
+                                    .height(sdp(35f)),
                             )
                             MobileHomeSmallIconTile(
                                 label = stringResource(string.feat_royal_home_reload),
                                 iconRes = RoyalFoundationR.drawable.reload_icon_gold,
+                                iconSize = sdp(15f),
                                 onClick = onReload,
                                 modifier = Modifier
-                                    .weight(1f)
-                                    .height(46.dp),
+                                    .width(sdp(60f))
+                                    .height(sdp(35f)),
                             )
                             MobileHomeSmallIconTile(
                                 label = stringResource(string.feat_royal_home_exit),
                                 iconRes = RoyalFoundationR.drawable.exit_icon_gold,
+                                iconSize = sdp(15f),
                                 onClick = onRequestExit,
                                 modifier = Modifier
-                                    .weight(1f)
-                                    .height(46.dp),
+                                    .width(sdp(60f))
+                                    .height(sdp(35f)),
                             )
                         }
                     }
                 }
 
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(sdp(6f)))
 
                 Box(
                     contentAlignment = Alignment.Center,
-                    modifier = Modifier.height(34.dp),
+                    modifier = Modifier.height(sdp(28f)),
                 ) {
                     if (state.isReloading) {
-                        RoyalGifLoader(modifier = Modifier.size(30.dp))
+                        RoyalGifLoader(modifier = Modifier.size(sdp(25f)))
                     }
                 }
             }
 
             Text(
                 text = "v${state.appVersion}",
-                color = RoyalGoldColors.TextIvory,
-                fontSize = 13.sp,
+                color = RoyalGoldColors.White,
+                fontFamily = RoyalFonts.Regular,
+                fontSize = ssp(12f),
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(end = 16.dp, bottom = 10.dp),
+                    .padding(end = sdp(15f), bottom = sdp(8f)),
             )
 
             if (state.showAccountDialog) {
@@ -267,43 +286,39 @@ fun SmartphoneRoyalHomeScreen(
 private fun MobileHomeLargeTile(
     label: String,
     iconRes: Int,
-    badgeCount: Int,
+    iconSize: Dp,
+    fontSize: TextUnit,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = modifier
-            .mobileGoldTileSurface()
-            .clickable(onClick = onClick)
-            .padding(10.dp),
-    ) {
+    RoyalXmlSurface(
+        drawableRes = RoyalFoundationR.drawable.home_item_bg_gold,
+        onClick = onClick,
+        focusable = false,
+        semanticsLabel = label,
+        modifier = modifier,
+    ) { _, _ ->
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.SpaceEvenly,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(6.dp),
         ) {
             Image(
                 painter = painterResource(id = iconRes),
                 contentDescription = label,
                 contentScale = ContentScale.Fit,
-                modifier = Modifier.size(64.dp),
+                modifier = Modifier.size(iconSize),
             )
             Text(
                 text = label,
-                color = RoyalGoldColors.TextIvory,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Bold,
+                color = RoyalGoldColors.White,
+                fontFamily = RoyalFonts.Regular,
+                fontSize = fontSize,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (badgeCount > 0) {
-                Text(
-                    text = "$badgeCount",
-                    color = RoyalGoldColors.GoldBright,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
         }
     }
 }
@@ -312,31 +327,36 @@ private fun MobileHomeLargeTile(
 private fun MobileHomeMediumTile(
     label: String,
     iconRes: Int,
+    iconSize: Dp,
+    fontSize: TextUnit,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = modifier
-            .mobileGoldTileSurface()
-            .clickable(onClick = onClick)
-            .padding(8.dp),
-    ) {
+    RoyalXmlSurface(
+        drawableRes = RoyalFoundationR.drawable.home_item_bg_gold,
+        onClick = onClick,
+        focusable = false,
+        semanticsLabel = label,
+        modifier = modifier,
+    ) { _, _ ->
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.SpaceEvenly,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(4.dp),
         ) {
             Image(
                 painter = painterResource(id = iconRes),
                 contentDescription = label,
                 contentScale = ContentScale.Fit,
-                modifier = Modifier.size(34.dp),
+                modifier = Modifier.size(iconSize),
             )
             Text(
                 text = label,
-                color = RoyalGoldColors.TextIvory,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
+                color = RoyalGoldColors.White,
+                fontFamily = RoyalFonts.Regular,
+                fontSize = fontSize,
                 textAlign = TextAlign.Center,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -348,6 +368,11 @@ private fun MobileHomeMediumTile(
 @Composable
 private fun MobileHomeBannerTile(
     state: RoyalHomeUiState,
+    titleSize: TextUnit,
+    bodySize: TextUnit,
+    metaSize: TextUnit,
+    iconSize: Dp,
+    padding: Dp,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -357,54 +382,70 @@ private fun MobileHomeBannerTile(
     val subtitle = state.bannerMessageBody.ifBlank {
         "${state.accountState} • ${stringResource(string.feat_royal_home_expiry_date)}: ${state.expiryDate}"
     }
-    Column(
-        verticalArrangement = Arrangement.SpaceBetween,
-        modifier = modifier
-            .mobileGoldTileSurface()
-            .clickable(onClick = onClick)
-            .padding(12.dp),
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+    RoyalXmlSurface(
+        drawableRes = RoyalFoundationR.drawable.home_item_bg_gold,
+        onClick = onClick,
+        focusable = false,
+        semanticsLabel = title,
+        contentAlignment = Alignment.TopStart,
+        modifier = modifier,
+    ) { _, _ ->
+        Column(
+            verticalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding),
         ) {
-            Image(
-                painter = painterResource(id = RoyalFoundationR.drawable.icon_live),
-                contentDescription = null,
-                modifier = Modifier.size(22.dp),
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                Image(
+                    painter = painterResource(id = RoyalFoundationR.drawable.icon_live),
+                    contentDescription = null,
+                    modifier = Modifier.size(iconSize),
+                )
+                Text(
+                    text = title,
+                    color = RoyalGoldColors.Yellow,
+                    fontFamily = RoyalFonts.Regular,
+                    fontSize = titleSize,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             Text(
-                text = title,
-                color = RoyalGoldColors.GoldBright,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
+                text = subtitle,
+                color = RoyalGoldColors.White,
+                fontFamily = RoyalFonts.Regular,
+                fontSize = bodySize,
+                maxLines = 3,
                 overflow = TextOverflow.Ellipsis,
             )
-        }
-        Text(
-            text = subtitle,
-            color = RoyalGoldColors.TextIvory,
-            fontSize = 12.sp,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(
-                text = "${stringResource(string.feat_royal_home_live)}: ${state.liveCount}",
-                color = RoyalGoldColors.TextMuted,
-                fontSize = 11.sp,
-            )
-            Text(
-                text = "${stringResource(string.feat_royal_home_movies)}: ${state.moviesCount}",
-                color = RoyalGoldColors.TextMuted,
-                fontSize = 11.sp,
-            )
-            Text(
-                text = "${stringResource(string.feat_royal_home_series)}: ${state.seriesCount}",
-                color = RoyalGoldColors.TextMuted,
-                fontSize = 11.sp,
-            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "${stringResource(string.feat_royal_home_live)}: ${state.liveCount}",
+                    color = RoyalGoldColors.Gray,
+                    fontFamily = RoyalFonts.Regular,
+                    fontSize = metaSize,
+                    maxLines = 1,
+                )
+                Text(
+                    text = "${stringResource(string.feat_royal_home_movies)}: ${state.moviesCount}",
+                    color = RoyalGoldColors.Gray,
+                    fontFamily = RoyalFonts.Regular,
+                    fontSize = metaSize,
+                    maxLines = 1,
+                )
+                Text(
+                    text = "${stringResource(string.feat_royal_home_series)}: ${state.seriesCount}",
+                    color = RoyalGoldColors.Gray,
+                    fontFamily = RoyalFonts.Regular,
+                    fontSize = metaSize,
+                    maxLines = 1,
+                )
+            }
         }
     }
 }
@@ -413,20 +454,22 @@ private fun MobileHomeBannerTile(
 private fun MobileHomeSmallIconTile(
     label: String,
     iconRes: Int,
+    iconSize: Dp,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = modifier
-            .mobileGoldTileSurface()
-            .clickable(onClick = onClick),
-    ) {
+    RoyalXmlSurface(
+        drawableRes = RoyalFoundationR.drawable.home_small_item_bg_gold,
+        onClick = onClick,
+        focusable = false,
+        semanticsLabel = label,
+        modifier = modifier,
+    ) { _, _ ->
         Image(
             painter = painterResource(id = iconRes),
             contentDescription = label,
             contentScale = ContentScale.Fit,
-            modifier = Modifier.size(22.dp),
+            modifier = Modifier.size(iconSize),
         )
     }
 }
@@ -440,27 +483,26 @@ private fun MobileRoyalAccountDialog(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .fillMaxSize()
-            .background(RoyalGoldColors.Black50)
+            .background(RoyalGoldColors.Black80)
             .clickable(onClick = onDismiss),
     ) {
         Column(
             modifier = Modifier
                 .width(380.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(RoyalGoldColors.SurfaceCard)
-                .border(1.5.dp, RoyalGoldColors.GoldPrimary, RoundedCornerShape(12.dp))
+                .royalXmlBackground(RoyalFoundationR.drawable.round_dlg_bg_gold)
                 .clickable(enabled = false) { },
         ) {
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(RoyalGoldColors.GoldDeep)
+                    .royalXmlBackground(RoyalFoundationR.drawable.dlg_top_bg_gold)
                     .padding(vertical = 10.dp),
             ) {
                 Text(
                     text = stringResource(string.feat_royal_home_account),
-                    color = RoyalGoldColors.TextIvory,
+                    color = RoyalGoldColors.White,
+                    fontFamily = RoyalFonts.Regular,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold,
                 )
@@ -475,23 +517,13 @@ private fun MobileRoyalAccountDialog(
                 MobileAccountRow(stringResource(string.feat_royal_home_expiry_date), state.expiryDate)
                 MobileAccountRow(stringResource(string.feat_royal_home_playlist_expiry), state.playlistExpiryDate)
                 Spacer(modifier = Modifier.height(4.dp))
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(RoyalGoldColors.GoldDeep)
-                        .border(1.dp, RoyalGoldColors.GoldPrimary, RoundedCornerShape(8.dp))
-                        .clickable(onClick = onDismiss)
-                        .padding(vertical = 10.dp),
-                ) {
-                    Text(
-                        text = stringResource(string.feat_royal_live_ok),
-                        color = RoyalGoldColors.TextIvory,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
+                SmartphoneXmlButton(
+                    label = stringResource(string.feat_royal_live_ok),
+                    drawableRes = RoyalFoundationR.drawable.btn_fav_bg_gold,
+                    emphasized = true,
+                    onClick = onDismiss,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
         }
     }
@@ -508,13 +540,15 @@ private fun MobileAccountRow(
     ) {
         Text(
             text = label,
-            color = RoyalGoldColors.TextMuted,
+            color = RoyalGoldColors.Gray,
+            fontFamily = RoyalFonts.Regular,
             fontSize = 13.sp,
             modifier = Modifier.weight(1f),
         )
         Text(
             text = value,
-            color = RoyalGoldColors.TextIvory,
+            color = RoyalGoldColors.White,
+            fontFamily = RoyalFonts.Regular,
             fontSize = 13.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
@@ -533,7 +567,7 @@ private fun MobileRoyalHomeExitDialog(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .fillMaxSize()
-            .background(RoyalGoldColors.Black50)
+            .background(RoyalGoldColors.Black80)
             .clickable(onClick = onDismiss),
     ) {
         Column(
@@ -541,21 +575,21 @@ private fun MobileRoyalHomeExitDialog(
             verticalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier
                 .width(360.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(RoyalGoldColors.SurfaceCard)
-                .border(1.5.dp, RoyalGoldColors.GoldPrimary, RoundedCornerShape(12.dp))
+                .royalXmlBackground(RoyalFoundationR.drawable.round_dlg_bg_gold)
                 .clickable(enabled = false) { }
                 .padding(18.dp),
         ) {
             Text(
                 text = stringResource(string.feat_royal_home_exit),
-                color = RoyalGoldColors.TextIvory,
+                color = RoyalGoldColors.White,
+                fontFamily = RoyalFonts.Regular,
                 fontSize = 17.sp,
                 fontWeight = FontWeight.Bold,
             )
             Text(
                 text = stringResource(string.feat_royal_home_exit_confirm),
-                color = RoyalGoldColors.TextMuted,
+                color = RoyalGoldColors.Gray,
+                fontFamily = RoyalFonts.Regular,
                 fontSize = 13.sp,
                 textAlign = TextAlign.Center,
             )
@@ -563,58 +597,22 @@ private fun MobileRoyalHomeExitDialog(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(RoyalGoldColors.SurfaceCardRaised)
-                        .border(1.dp, RoyalGoldColors.ButtonBorder, RoundedCornerShape(8.dp))
-                        .clickable(onClick = onConfirmExit)
-                        .padding(vertical = 10.dp),
-                ) {
-                    Text(
-                        text = stringResource(string.feat_royal_home_yes),
-                        color = RoyalGoldColors.TextIvory,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(RoyalGoldColors.GoldDeep)
-                        .border(1.dp, RoyalGoldColors.GoldPrimary, RoundedCornerShape(8.dp))
-                        .clickable(onClick = onDismiss)
-                        .padding(vertical = 10.dp),
-                ) {
-                    Text(
-                        text = stringResource(string.feat_royal_home_no),
-                        color = RoyalGoldColors.TextIvory,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
+                SmartphoneXmlButton(
+                    label = stringResource(string.feat_royal_home_yes),
+                    drawableRes = RoyalFoundationR.drawable.btn_fav_bg_gold,
+                    onClick = onConfirmExit,
+                    modifier = Modifier.weight(1f),
+                )
+                SmartphoneXmlButton(
+                    label = stringResource(string.feat_royal_home_no),
+                    drawableRes = RoyalFoundationR.drawable.btn_fav_bg_gold,
+                    emphasized = true,
+                    onClick = onDismiss,
+                    modifier = Modifier.weight(1f),
+                )
             }
         }
     }
-}
-
-private fun Modifier.mobileGoldTileSurface(): Modifier {
-    val shape = RoundedCornerShape(10.dp)
-    return this
-        .clip(shape)
-        .background(
-            Brush.verticalGradient(
-                listOf(
-                    RoyalGoldColors.HomeItemColor,
-                    Color(0x55120F0C),
-                ),
-            ),
-        )
-        .border(1.dp, RoyalGoldColors.ButtonBorder, shape)
 }
 
 private fun formatMobileClock(): String =

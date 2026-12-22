@@ -1,14 +1,34 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <color name="black">#ff000000</color>
+    <color name="black_15">#26000000</color>
+    <color name="black_20">#33000000</color>
+    <color name="black_30">#4d000000</color>
+    <color name="black_40">#66000000</color>
     <color name="black_50">#66000000</color>
+    <color name="black_65">#a6000000</color>
+    <color name="black_80">#99000000</color>
+    <color name="blue_50">#901A1008</color>
+    <color name="btn_fav_bg_color">#99333333</color>
     <color name="button_colors">#99ceab4d</color>
+    <color name="button_colors2">#ffceab4d</color>
+    <color name="color_red">#ffffffff</color>
+    <color name="color_yellow">#fffde407</color>
+    <color name="golden_stars">#ffffc619</color>
     <color name="gray">#ffdadada</color>
     <color name="home_item_color">#33f5e2b6</color>
+    <color name="home_item_color1">#33f8eddb</color>
+    <color name="hover_color">#99020202</color>
     <color name="item_channel_bg">#33f5e2b6</color>
+    <color name="original_color">#ff028bf8</color>
+    <color name="popup_gradient_start">#ff1a1a1a</color>
+    <color name="popup_gradient_end">#ff0d0d0d</color>
     <color name="trans_parent">#00ffffff</color>
     <color name="transparent">#00000000</color>
     <color name="white">#ffffffff</color>
     <color name="yellow">#fff0ca4c</color>
+    <color name="Shadeed_gradint_1">#80ceab4d</color>
+    <color name="Shadeed_gradint_2">#ff0e202c</color>
     <color name="Shadeed_gradint_chanelcrad_1">#80ceab4d</color>
     <color name="Shadeed_gradint_chanelcrad_2">#ff0e202c</color>
     <color name="Shadeed_gradint_home_1">#ff704e0f</color>
@@ -18,6 +38,8 @@
     <color name="Shadeed_gradint_portel_2">#c89b3c</color>
     <color name="winget_gradint_1">#80FFB84D</color>
     <color name="winget_gradint_2">#EE0C0A08</color>
+    <color name="winget_gradint_playlist1">#FFFFB84D</color>
+    <color name="winget_gradint_playlist2">#FF0C0A08</color>
     <color name="winget_spinner_1">#ff704e0f</color>
     <color name="winget_spinner_2">#ff120f0c</color>
     <color name="gradient_gold_start">#ffceab4d</color>

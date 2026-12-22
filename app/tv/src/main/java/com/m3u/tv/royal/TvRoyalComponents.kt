@@ -1,13 +1,11 @@
 package com.m3u.tv.royal
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -18,9 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -30,9 +26,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
+import com.m3u.core.foundation.R as RoyalFoundationR
+import com.m3u.core.foundation.royal.ui.RoyalFonts
 import com.m3u.core.foundation.royal.ui.RoyalGoldColors
-import com.m3u.tv.FocusFrame
-import com.m3u.tv.TvFonts
+import com.m3u.core.foundation.royal.ui.RoyalXmlSurface
+import com.m3u.core.foundation.royal.ui.royalXmlBackground
 
 @Composable
 fun TvGoldActionButton(
@@ -42,43 +40,34 @@ fun TvGoldActionButton(
     emphasized: Boolean = false,
     enabled: Boolean = true,
     focusRequester: FocusRequester? = null,
+    @DrawableRes drawableRes: Int = RoyalFoundationR.drawable.btn_fav_bg_gold,
 ) {
-    FocusFrame(
+    RoyalXmlSurface(
+        drawableRes = drawableRes,
         onClick = onClick,
         enabled = enabled,
         selected = emphasized,
-        shape = RoundedCornerShape(12.dp),
         focusRequester = focusRequester,
-        focusedBorderWidth = 4.dp,
-        focusedBorderColor = RoyalGoldColors.GoldBright,
-        semanticRole = Role.Button,
+        treatPrimaryAsFocusedWhenUnfocused = drawableRes == RoyalFoundationR.drawable.btn_play_bg_gold,
         semanticsLabel = label,
-        modifier = modifier.heightIn(min = 52.dp),
-    ) { focused ->
-        val containerColor = when {
-            focused && enabled -> RoyalGoldColors.GoldPrimary
-            emphasized && enabled -> RoyalGoldColors.GoldDeep
-            else -> RoyalGoldColors.SurfaceCardRaised
-        }
+        modifier = modifier.heightIn(min = 38.dp),
+    ) { focused, _ ->
         val contentColor = when {
-            focused && enabled -> RoyalGoldColors.ObsidianBg
-            emphasized && enabled -> RoyalGoldColors.TextIvory
-            !enabled -> RoyalGoldColors.TextMuted.copy(alpha = 0.6f)
-            else -> RoyalGoldColors.TextIvory
+            !enabled -> RoyalGoldColors.Gray.copy(alpha = 0.6f)
+            else -> RoyalGoldColors.White
         }
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .fillMaxWidth()
-                .background(containerColor, RoundedCornerShape(12.dp))
-                .padding(horizontal = 20.dp, vertical = 12.dp),
+                .padding(horizontal = 16.dp, vertical = 8.dp),
         ) {
             Text(
                 text = label,
                 color = contentColor,
-                fontFamily = TvFonts.Body,
-                fontSize = 16.sp,
-                fontWeight = if (focused || emphasized) FontWeight.Bold else FontWeight.SemiBold,
+                fontFamily = RoyalFonts.Regular,
+                fontSize = 14.sp,
+                fontWeight = if (focused || emphasized) FontWeight.Bold else FontWeight.Normal,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -99,37 +88,35 @@ fun TvGoldTextField(
     Column(modifier = modifier.fillMaxWidth()) {
         Text(
             text = label,
-            color = if (focused) RoyalGoldColors.GoldBright else RoyalGoldColors.TextMuted,
-            fontFamily = TvFonts.Body,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Medium,
+            color = RoyalGoldColors.Gray,
+            fontFamily = RoyalFonts.Light,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Normal,
             modifier = Modifier.padding(bottom = 4.dp),
         )
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(RoyalGoldColors.ObsidianBg, RoundedCornerShape(10.dp))
-                .border(
-                    width = if (focused) 3.dp else 1.dp,
-                    color = if (focused) RoyalGoldColors.GoldBright else RoyalGoldColors.BorderStrong,
-                    shape = RoundedCornerShape(10.dp),
+                .royalXmlBackground(
+                    drawableRes = RoyalFoundationR.drawable.item_edit_bg,
+                    focused = focused,
                 )
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+                .padding(horizontal = 10.dp, vertical = 9.dp),
         ) {
             BasicTextField(
                 value = value,
                 onValueChange = onValueChange,
                 singleLine = true,
-                cursorBrush = SolidColor(RoyalGoldColors.GoldBright),
+                cursorBrush = SolidColor(RoyalGoldColors.Yellow),
                 visualTransformation = if (isPassword) {
                     PasswordVisualTransformation()
                 } else {
                     VisualTransformation.None
                 },
                 textStyle = TextStyle(
-                    color = Color.White,
-                    fontFamily = if (monospace) FontFamily.Monospace else TvFonts.Body,
-                    fontSize = 16.sp,
+                    color = RoyalGoldColors.Gray,
+                    fontFamily = if (monospace) FontFamily.Monospace else RoyalFonts.Regular,
+                    fontSize = 14.sp,
                 ),
                 modifier = Modifier
                     .fillMaxWidth()

@@ -1,21 +1,14 @@
 package com.m3u.tv.royal
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -30,12 +23,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Text
+import com.m3u.core.foundation.R as RoyalFoundationR
 import com.m3u.core.foundation.royal.StalkerPortalConfig
 import com.m3u.core.foundation.royal.ui.RoyalCrownLogo
+import com.m3u.core.foundation.royal.ui.RoyalFonts
 import com.m3u.core.foundation.royal.ui.RoyalGoldColors
 import com.m3u.core.foundation.royal.ui.RoyalSplashBackdrop
+import com.m3u.core.foundation.royal.ui.royalXmlBackground
 import com.m3u.i18n.R.string
-import com.m3u.tv.TvFonts
 
 @Composable
 fun TvStalkerPortalScreen(
@@ -49,78 +44,81 @@ fun TvStalkerPortalScreen(
         withFrameNanos { }
         runCatching { primaryFocus.requestFocus() }
     }
-    RoyalSplashBackdrop(modifier = modifier) {
+    RoyalSplashBackdrop(
+        useHomeBackground = false,
+        scrimColor = RoyalGoldColors.Black50,
+        modifier = modifier,
+    ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
             modifier = Modifier
                 .align(Alignment.Center)
-                .windowInsetsPadding(WindowInsets.safeDrawing)
-                .widthIn(max = 720.dp)
+                .widthIn(max = 680.dp)
                 .fillMaxWidth(0.76f)
-                .background(RoyalGoldColors.SurfaceCard.copy(alpha = 0.94f), RoundedCornerShape(24.dp))
-                .border(BorderStroke(2.dp, RoyalGoldColors.GoldPrimary), RoundedCornerShape(24.dp))
-                .padding(32.dp),
+                .royalXmlBackground(RoyalFoundationR.drawable.round_dlg_bg_gold)
+                .padding(24.dp),
         ) {
-            RoyalCrownLogo(modifier = Modifier.size(88.dp))
+            RoyalCrownLogo(modifier = Modifier.size(width = 100.dp, height = 60.dp))
             Text(
                 text = stringResource(string.feat_splash_stalker_ready_title),
-                color = RoyalGoldColors.GoldBright,
-                fontFamily = TvFonts.Body,
-                fontSize = 26.sp,
+                color = RoyalGoldColors.Yellow,
+                fontFamily = RoyalFonts.Regular,
+                fontSize = 22.sp,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center,
             )
             Text(
                 text = stringResource(string.feat_splash_stalker_ready_desc),
-                color = RoyalGoldColors.TextIvory,
-                fontFamily = TvFonts.Body,
-                fontSize = 18.sp,
+                color = RoyalGoldColors.White,
+                fontFamily = RoyalFonts.Light,
+                fontSize = 15.sp,
                 textAlign = TextAlign.Center,
             )
             Column(
                 verticalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(RoyalGoldColors.SurfaceCardRaised, RoundedCornerShape(14.dp))
-                    .border(BorderStroke(1.dp, RoyalGoldColors.BorderStrong), RoundedCornerShape(14.dp))
-                    .padding(18.dp),
+                    .royalXmlBackground(RoyalFoundationR.drawable.portal_bg_gold)
+                    .padding(16.dp),
             ) {
                 Text(
                     text = config.portalName,
-                    color = RoyalGoldColors.GoldBright,
-                    fontFamily = TvFonts.Body,
-                    fontSize = 18.sp,
+                    color = RoyalGoldColors.Yellow,
+                    fontFamily = RoyalFonts.Regular,
+                    fontSize = 17.sp,
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
                     text = stringResource(string.feat_splash_stalker_portal_url_value, config.portalUrl),
-                    color = RoyalGoldColors.TextIvory,
+                    color = RoyalGoldColors.White,
                     fontFamily = FontFamily.Monospace,
-                    fontSize = 16.sp,
+                    fontSize = 14.sp,
                 )
                 Text(
                     text = stringResource(string.feat_splash_stalker_mac_value, config.macAddress),
-                    color = RoyalGoldColors.GoldPrimary,
+                    color = RoyalGoldColors.Yellow,
                     fontFamily = FontFamily.Monospace,
-                    fontSize = 16.sp,
+                    fontSize = 14.sp,
                 )
             }
             Spacer(Modifier.height(4.dp))
             Row(
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 TvGoldActionButton(
                     label = stringResource(string.feat_splash_action_switch_playlist),
                     onClick = onSwitchPlaylist,
                     emphasized = true,
+                    drawableRes = RoyalFoundationR.drawable.btn_fav_bg_gold,
                     focusRequester = primaryFocus,
                     modifier = Modifier.weight(1f),
                 )
                 TvGoldActionButton(
                     label = stringResource(string.feat_splash_action_open_home),
                     onClick = onOpenHome,
+                    drawableRes = RoyalFoundationR.drawable.btn_fav_bg_gold,
                     modifier = Modifier.weight(1f),
                 )
             }

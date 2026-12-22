@@ -2,7 +2,9 @@ package com.m3u.smartphone
 
 import android.content.Intent
 import android.content.res.Configuration
+import android.graphics.Color as AndroidColor
 import android.os.Bundle
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
@@ -55,7 +57,10 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
-        enableEdgeToEdge()
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
+        )
         enforceRoyalLandscape(this)
         skipSplash = intent?.getBooleanExtra(EXTRA_ROYAL_SKIP_SPLASH, false) == true
         if (BuildConfig.DEBUG) {
@@ -85,7 +90,7 @@ class MainActivity : AppCompatActivity() {
                     },
                 )
             } else {
-                Toolkit(helper) {
+                Toolkit(helper = helper, alwaysUseDarkTheme = true) {
                     SmartphoneRoyalRoot(
                         appViewModel = viewModel,
                         skipSplash = skipSplash,

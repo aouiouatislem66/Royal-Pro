@@ -20,6 +20,7 @@ import com.m3u.data.royal.RoyalPreferencesStore
 import com.m3u.data.royal.RoyalSyncResult
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -360,42 +361,71 @@ class RoyalStartupViewModel @Inject constructor(
             fallbackMac = current.macAddress,
         )
         var callbackSuccess: Boolean? = null
-        val result = syncCoordinator.syncAndPrepareTarget(
-            target = target,
-            forceRefresh = false,
-            panelEntryId = entry.id,
-            macAddress = current.macAddress,
-            origin = RoyalPlaylistOrigin.PANEL,
-            selectedIndex = selectedIndex,
-            onChannelCount = { count ->
-                _state.update { state ->
-                    state.copy(
-                        syncedChannelCount = count,
-                        progressPercent = minOf(97, 82 + (count / 100)),
+        var resolved = false
+        try {
+            val result = syncCoordinator.syncAndPrepareTarget(
+                target = target,
+                forceRefresh = false,
+                panelEntryId = entry.id,
+                macAddress = current.macAddress,
+                origin = RoyalPlaylistOrigin.PANEL,
+                selectedIndex = selectedIndex,
+                onChannelCount = { count ->
+                    _state.update { state ->
+                        state.copy(
+                            syncedChannelCount = count,
+                            progressPercent = minOf(97, 82 + (count / 100)),
+                        )
+                    }
+                },
+                onPhase = { phase ->
+                    _state.update { state ->
+                        state.copy(statusMessage = phase)
+                    }
+                },
+                onPlaylistLoaded = { success ->
+                    callbackSuccess = success
+                },
+            )
+            val loadedOk = callbackSuccess == true && result !is RoyalSyncResult.Failed
+            when {
+                loadedOk && result is RoyalSyncResult.RoutedToHome -> {
+                    resolved = true
+                    onPlaylistLoaded(
+                        success = true,
+                        fromCache = result.fromCache,
                     )
                 }
-            },
-            onPlaylistLoaded = { success ->
-                callbackSuccess = success
-            },
-        )
-        val loadedOk = callbackSuccess == true && result !is RoyalSyncResult.Failed
-        when {
-            loadedOk && result is RoyalSyncResult.RoutedToHome -> onPlaylistLoaded(
-                success = true,
-                fromCache = result.fromCache,
-            )
 
-            loadedOk && result is RoyalSyncResult.RoutedToStalker -> onPlaylistLoaded(
-                success = true,
-                stalkerConfig = result.config,
-                fromCache = result.fromCache,
-            )
+                loadedOk && result is RoyalSyncResult.RoutedToStalker -> {
+                    resolved = true
+                    onPlaylistLoaded(
+                        success = true,
+                        stalkerConfig = result.config,
+                        fromCache = result.fromCache,
+                    )
+                }
 
-            else -> onPlaylistLoaded(
+                else -> {
+                    resolved = true
+                    onPlaylistLoaded(
+                        success = false,
+                        failureMessage = (result as? RoyalSyncResult.Failed)?.message ?: "Playlist validation failed.",
+                    )
+                }
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Throwable) {
+            resolved = true
+            onPlaylistLoaded(
                 success = false,
-                failureMessage = (result as? RoyalSyncResult.Failed)?.message ?: "Playlist validation failed.",
+                failureMessage = error.message ?: "Playlist validation failed.",
             )
+        } finally {
+            if (!resolved) {
+                _state.update { it.copy(isLoaderVisible = false) }
+            }
         }
     }
 

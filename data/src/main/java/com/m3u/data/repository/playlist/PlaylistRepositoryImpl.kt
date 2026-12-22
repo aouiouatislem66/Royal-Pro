@@ -90,10 +90,11 @@ import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.util.UUID
+import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 
-private const val BUFFER_M3U_CAPACITY = 500
-private const val BUFFER_XTREAM_CAPACITY = 100
+private const val BUFFER_M3U_CAPACITY = 750
+private const val BUFFER_XTREAM_CAPACITY = 750
 private const val MAX_STAGED_CHANNELS = 200_000
 private const val MAX_STAGED_CHANNEL_BYTES = 256L * 1024L * 1024L
 private const val MAX_STAGED_CHANNEL_RECORD_BYTES = 1024 * 1024
@@ -166,30 +167,43 @@ internal class PlaylistRepositoryImpl @Inject constructor(
     private val extensionContributionRunCoordinator: ExtensionContributionRunCoordinator,
 ) : PlaylistRepository {
     private val timber = Timber.tag("PlaylistRepositoryImpl")
+    private val streamingOkHttpClient: OkHttpClient by lazy {
+        okHttpClient.newBuilder()
+            .apply { interceptors().clear() }
+            .connectTimeout(30L, TimeUnit.SECONDS)
+            .readTimeout(120L, TimeUnit.SECONDS)
+            .writeTimeout(30L, TimeUnit.SECONDS)
+            .callTimeout(0L, TimeUnit.MILLISECONDS)
+            .build()
+    }
 
     override suspend fun m3uOrThrow(
         title: String,
         url: String,
-        callback: (count: Int) -> Unit
-    ) = PlaylistDataMaintenanceCoordinator.withExclusive {
-        val location = url.resolveM3uSourceLocation()
-        extensionContributionRunCoordinator.withPlaylists(listOf(url, location.internalUrl)) {
-            val sourceStagingFile = location.destinationFile?.let { destination ->
-                url.toUri().copyToOwnedM3uStagingFile(destination)
-            }
-            try {
-                importM3uLocked(
-                    title = title,
-                    sourceUrl = url,
-                    inputUrl = sourceStagingFile?.toUri()?.toString()
-                        ?: location.internalUrl,
-                    internalUrl = location.internalUrl,
-                    ownedSourceStagingFile = sourceStagingFile,
-                    ownedSourceDestination = location.destinationFile,
-                    callback = callback,
-                )
-            } finally {
-                sourceStagingFile?.deleteOrTruncate()
+        onPhase: (phase: String) -> Unit,
+        callback: (count: Int) -> Unit,
+    ) = withContext(Dispatchers.IO) {
+        PlaylistDataMaintenanceCoordinator.withExclusive {
+            val location = url.resolveM3uSourceLocation()
+            extensionContributionRunCoordinator.withPlaylists(listOf(url, location.internalUrl)) {
+                val sourceStagingFile = location.destinationFile?.let { destination ->
+                    url.toUri().copyToOwnedM3uStagingFile(destination)
+                }
+                try {
+                    importM3uLocked(
+                        title = title,
+                        sourceUrl = url,
+                        inputUrl = sourceStagingFile?.toUri()?.toString()
+                            ?: location.internalUrl,
+                        internalUrl = location.internalUrl,
+                        ownedSourceStagingFile = sourceStagingFile,
+                        ownedSourceDestination = location.destinationFile,
+                        callback = callback,
+                        onPhase = onPhase,
+                    )
+                } finally {
+                    sourceStagingFile?.deleteOrTruncate()
+                }
             }
         }
     }
@@ -202,13 +216,15 @@ internal class PlaylistRepositoryImpl @Inject constructor(
         ownedSourceStagingFile: File?,
         ownedSourceDestination: File?,
         callback: (count: Int) -> Unit,
+        onPhase: (phase: String) -> Unit,
     ) {
         callback(0)
+        onPhase("Downloading")
         timber.d("Importing M3U subscription")
         val existingPlaylistUrls = arrayOf(sourceUrl, internalUrl).distinct().toTypedArray()
         val stagedChannels = flow {
             openM3uInputOrThrow(inputUrl).use { input ->
-                m3uParser.parse(input.buffered()).collect { parsed ->
+                m3uParser.parse(input.buffered(64 * 1024)).collect { parsed ->
                     emit(
                         StagedChannel(
                             channel = parsed.toChannel(internalUrl),
@@ -226,8 +242,11 @@ internal class PlaylistRepositoryImpl @Inject constructor(
         try {
             val playlistStrategy = settings[PreferencesKeys.PLAYLIST_STRATEGY]
             val commitDatabase: suspend () -> Unit = {
+                onPhase("Saving")
+                var favOrHiddenRelationIds: Set<String> = emptySet()
+                var favOrHiddenUrls: Set<String> = emptySet()
                 database.withTransaction {
-                    val favOrHiddenRelationIds = when (playlistStrategy) {
+                    favOrHiddenRelationIds = when (playlistStrategy) {
                         PlaylistStrategy.ALL -> emptySet()
                         PlaylistStrategy.KEEP ->
                             channelDao
@@ -235,7 +254,7 @@ internal class PlaylistRepositoryImpl @Inject constructor(
                                 .toHashSet()
                         else -> emptySet()
                     }
-                    val favOrHiddenUrls = when (playlistStrategy) {
+                    favOrHiddenUrls = when (playlistStrategy) {
                         PlaylistStrategy.ALL -> emptySet()
                         PlaylistStrategy.KEEP ->
                             channelDao
@@ -255,26 +274,34 @@ internal class PlaylistRepositoryImpl @Inject constructor(
                     ) ?: Playlist(title, internalUrl, source = DataSource.M3U)
                     deleteChannelsForImport(internalUrl, playlistStrategy)
                     playlistDao.insertOrReplace(playlist)
-                    staging.forEachBatch(BUFFER_M3U_CAPACITY) { staged ->
-                        val channelsToInsert = staged
-                            .asSequence()
-                            .filterNot { record ->
-                                val relationId = record.preservationRelationId
-                                playlistStrategy == PlaylistStrategy.KEEP &&
-                                    (
-                                        if (relationId == null) {
-                                            record.channel.url in favOrHiddenUrls
-                                        } else {
-                                            relationId in favOrHiddenRelationIds
-                                        }
-                                    )
-                            }
-                            .map(StagedChannel::channel)
-                            .toList()
-                        if (channelsToInsert.isNotEmpty()) {
+                }
+                var savedCount = 0
+                staging.forEachBatch(BUFFER_M3U_CAPACITY) { staged ->
+                    currentCoroutineContext().ensureActive()
+                    val channelsToInsert = staged
+                        .asSequence()
+                        .filterNot { record ->
+                            val relationId = record.preservationRelationId
+                            playlistStrategy == PlaylistStrategy.KEEP &&
+                                (
+                                    if (relationId == null) {
+                                        record.channel.url in favOrHiddenUrls
+                                    } else {
+                                        relationId in favOrHiddenRelationIds
+                                    }
+                                )
+                        }
+                        .map(StagedChannel::channel)
+                        .toList()
+                    if (channelsToInsert.isNotEmpty()) {
+                        database.withTransaction {
                             channelDao.insertOrReplaceAll(*channelsToInsert.toTypedArray())
                         }
+                        savedCount += channelsToInsert.size
+                        callback(savedCount)
                     }
+                }
+                database.withTransaction {
                     channelDao.deleteOrphanedMetadata(internalUrl)
                 }
             }
@@ -301,127 +328,148 @@ internal class PlaylistRepositoryImpl @Inject constructor(
         username: String,
         password: String,
         type: String?,
-        callback: (count: Int) -> Unit
-    ): Unit = PlaylistDataMaintenanceCoordinator.withExclusive {
-        val input = XtreamInput(basicUrl, username, password, type)
-        val (
-            liveCategories,
-            vodCategories,
-            serialCategories,
-            allowedOutputFormats,
-            serverProtocol,
-            port
-        ) = withContext(Dispatchers.IO) {
-            xtreamParser.getXtreamOutput(input)
-        }
+        onPhase: (phase: String) -> Unit,
+        callback: (count: Int) -> Unit,
+    ): Unit = withContext(Dispatchers.IO) {
+        PlaylistDataMaintenanceCoordinator.withExclusive {
+            val input = XtreamInput(basicUrl, username, password, type)
+            onPhase("Connecting")
+            val (
+                liveCategories,
+                vodCategories,
+                serialCategories,
+                allowedOutputFormats,
+                serverProtocol,
+                port
+            ) = xtreamParser.getXtreamOutput(input)
 
-        // we like ts but not m3u8.
-        val liveContainerExtension = if ("ts" in allowedOutputFormats) "ts"
-        else allowedOutputFormats.firstOrNull() ?: "ts"
+            val liveCategoryNames = liveCategories.associate { it.categoryId to it.categoryName }
+            val vodCategoryNames = vodCategories.associate { it.categoryId to it.categoryName }
+            val serialCategoryNames = serialCategories.associate { it.categoryId to it.categoryName }
 
-        val livePlaylistUrl = XtreamInput.encodeToPlaylistUrl(
-            input = input.copy(type = DataSource.Xtream.TYPE_LIVE),
-            serverProtocol = serverProtocol,
-            port = port
-        )
-        val vodPlaylistUrl = XtreamInput.encodeToPlaylistUrl(
-            input = input.copy(type = DataSource.Xtream.TYPE_VOD),
-            serverProtocol = serverProtocol,
-            port = port
-        )
-        val seriesPlaylistUrl = XtreamInput.encodeToPlaylistUrl(
-            input = input.copy(type = DataSource.Xtream.TYPE_SERIES),
-            serverProtocol = serverProtocol,
-            port = port
-        )
+            // we like ts but not m3u8.
+            val liveContainerExtension = if ("ts" in allowedOutputFormats) "ts"
+            else allowedOutputFormats.firstOrNull() ?: "ts"
 
-        extensionContributionRunCoordinator.withPlaylists(
-            listOf(livePlaylistUrl, vodPlaylistUrl, seriesPlaylistUrl)
-        ) {
-            val requiredLives = type == null || type == DataSource.Xtream.TYPE_LIVE
-            val requiredVods = type == null || type == DataSource.Xtream.TYPE_VOD
-            val requiredSeries = type == null || type == DataSource.Xtream.TYPE_SERIES
-            val requiredPlaylistUrls = buildList {
-                if (requiredLives) add(livePlaylistUrl)
-                if (requiredVods) add(vodPlaylistUrl)
-                if (requiredSeries) add(seriesPlaylistUrl)
-            }
-            callback(0)
-            val stagedChannels = xtreamParser.parse(input).map { current ->
-                when (current) {
-                    is XtreamLive -> StagedChannel(
-                        channel = current.toChannel(
-                            basicUrl = basicUrl,
-                            username = username,
-                            password = password,
-                            playlistUrl = livePlaylistUrl,
-                            category = liveCategories
-                                .find { it.categoryId == current.categoryId }
-                                ?.categoryName
-                                .orEmpty(),
-                            containerExtension = liveContainerExtension,
-                        ),
-                        preservationRelationId = current.streamId?.toString(),
-                    )
-
-                    is XtreamVod -> StagedChannel(
-                        channel = current.toChannel(
-                            basicUrl = basicUrl,
-                            username = username,
-                            password = password,
-                            playlistUrl = vodPlaylistUrl,
-                            category = vodCategories
-                                .find { it.categoryId == current.categoryId }
-                                ?.categoryName
-                                .orEmpty(),
-                        ),
-                        preservationRelationId = current.streamId?.toString(),
-                    )
-
-                    // Series are persisted as channels and resolved when selected.
-                    is XtreamSerial -> StagedChannel(
-                        channel = current.asChannel(
-                            basicUrl = basicUrl,
-                            username = username,
-                            password = password,
-                            playlistUrl = seriesPlaylistUrl,
-                            category = serialCategories
-                                .find { it.categoryId == current.categoryId }
-                                ?.categoryName
-                                .orEmpty(),
-                        ),
-                        preservationRelationId = current.seriesId?.toString(),
-                    )
-                }
-            }
-            val staging = stageChannels(
-                progressBatchSize = BUFFER_XTREAM_CAPACITY,
-                callback = callback,
-                channels = stagedChannels,
+            val livePlaylistUrl = XtreamInput.encodeToPlaylistUrl(
+                input = input.copy(type = DataSource.Xtream.TYPE_LIVE),
+                serverProtocol = serverProtocol,
+                port = port
             )
-            try {
-                val playlistStrategy = settings[PreferencesKeys.PLAYLIST_STRATEGY]
-                database.withTransaction {
-                    val favOrHiddenRelationIdsByPlaylistUrl: Map<String, Set<String>> =
-                        when (playlistStrategy) {
-                            PlaylistStrategy.ALL -> emptyMap()
-                            PlaylistStrategy.KEEP ->
-                                requiredPlaylistUrls
-                                    .associateWith { playlistUrl ->
-                                        channelDao
-                                            .getFavOrHiddenRelationIdsByPlaylistUrl(playlistUrl)
-                                            .toHashSet()
-                                    }
-                            else -> emptyMap()
+            val vodPlaylistUrl = XtreamInput.encodeToPlaylistUrl(
+                input = input.copy(type = DataSource.Xtream.TYPE_VOD),
+                serverProtocol = serverProtocol,
+                port = port
+            )
+            val seriesPlaylistUrl = XtreamInput.encodeToPlaylistUrl(
+                input = input.copy(type = DataSource.Xtream.TYPE_SERIES),
+                serverProtocol = serverProtocol,
+                port = port
+            )
+
+            extensionContributionRunCoordinator.withPlaylists(
+                listOf(livePlaylistUrl, vodPlaylistUrl, seriesPlaylistUrl)
+            ) {
+                val requiredLives = type == null || type == DataSource.Xtream.TYPE_LIVE
+                val requiredVods = type == null || type == DataSource.Xtream.TYPE_VOD
+                val requiredSeries = type == null || type == DataSource.Xtream.TYPE_SERIES
+                val requiredPlaylistUrls = buildList {
+                    if (requiredLives) add(livePlaylistUrl)
+                    if (requiredVods) add(vodPlaylistUrl)
+                    if (requiredSeries) add(seriesPlaylistUrl)
+                }
+                callback(0)
+                var currentPhase = ""
+                val stagedChannels = xtreamParser.parse(input).map { current ->
+                    when (current) {
+                        is XtreamLive -> {
+                            if (currentPhase != "Live") {
+                                currentPhase = "Live"
+                                onPhase(currentPhase)
+                            }
+                            StagedChannel(
+                                channel = current.toChannel(
+                                    basicUrl = basicUrl,
+                                    username = username,
+                                    password = password,
+                                    playlistUrl = livePlaylistUrl,
+                                    category = liveCategoryNames[current.categoryId].orEmpty(),
+                                    containerExtension = liveContainerExtension,
+                                ),
+                                preservationRelationId = current.streamId?.toString(),
+                            )
                         }
-                    val requiredPlaylists = requiredPlaylistUrls.map { playlistUrl ->
-                        currentXtreamPlaylist(title, playlistUrl)
+
+                        is XtreamVod -> {
+                            if (currentPhase != "VOD") {
+                                currentPhase = "VOD"
+                                onPhase(currentPhase)
+                            }
+                            StagedChannel(
+                                channel = current.toChannel(
+                                    basicUrl = basicUrl,
+                                    username = username,
+                                    password = password,
+                                    playlistUrl = vodPlaylistUrl,
+                                    category = vodCategoryNames[current.categoryId].orEmpty(),
+                                ),
+                                preservationRelationId = current.streamId?.toString(),
+                            )
+                        }
+
+                        // Series are persisted as channels and resolved when selected.
+                        is XtreamSerial -> {
+                            if (currentPhase != "Series") {
+                                currentPhase = "Series"
+                                onPhase(currentPhase)
+                            }
+                            StagedChannel(
+                                channel = current.asChannel(
+                                    basicUrl = basicUrl,
+                                    username = username,
+                                    password = password,
+                                    playlistUrl = seriesPlaylistUrl,
+                                    category = serialCategoryNames[current.categoryId].orEmpty(),
+                                ),
+                                preservationRelationId = current.seriesId?.toString(),
+                            )
+                        }
                     }
-                    requiredPlaylists.forEach { playlist ->
-                        deleteChannelsForImport(playlist.url, playlistStrategy)
-                        playlistDao.insertOrReplace(playlist)
+                }
+                val staging = stageChannels(
+                    progressBatchSize = BUFFER_XTREAM_CAPACITY,
+                    callback = callback,
+                    channels = stagedChannels,
+                )
+                try {
+                    val playlistStrategy = settings[PreferencesKeys.PLAYLIST_STRATEGY]
+                    onPhase("Saving")
+                    var favOrHiddenRelationIdsByPlaylistUrl: Map<String, Set<String>> = emptyMap()
+                    var requiredPlaylists: List<Playlist> = emptyList()
+                    database.withTransaction {
+                        favOrHiddenRelationIdsByPlaylistUrl =
+                            when (playlistStrategy) {
+                                PlaylistStrategy.ALL -> emptyMap()
+                                PlaylistStrategy.KEEP ->
+                                    requiredPlaylistUrls
+                                        .associateWith { playlistUrl ->
+                                            channelDao
+                                                .getFavOrHiddenRelationIdsByPlaylistUrl(playlistUrl)
+                                                .toHashSet()
+                                        }
+                                else -> emptyMap()
+                            }
+                        requiredPlaylists = requiredPlaylistUrls.map { playlistUrl ->
+                            currentXtreamPlaylist(title, playlistUrl)
+                        }
+                        requiredPlaylists.forEach { playlist ->
+                            deleteChannelsForImport(playlist.url, playlistStrategy)
+                            playlistDao.insertOrReplace(playlist)
+                        }
                     }
+                    var savedCount = 0
                     staging.forEachBatch(BUFFER_XTREAM_CAPACITY) { staged ->
+                        currentCoroutineContext().ensureActive()
                         val channelsToInsert = staged
                             .asSequence()
                             .filterNot { record ->
@@ -436,19 +484,25 @@ internal class PlaylistRepositoryImpl @Inject constructor(
                             .map(StagedChannel::channel)
                             .toList()
                         if (channelsToInsert.isNotEmpty()) {
-                            channelDao.insertOrReplaceAll(*channelsToInsert.toTypedArray())
+                            database.withTransaction {
+                                channelDao.insertOrReplaceAll(*channelsToInsert.toTypedArray())
+                            }
+                            savedCount += channelsToInsert.size
+                            callback(savedCount)
                         }
                     }
-                    requiredPlaylists.forEach { playlist ->
-                        channelDao.deleteOrphanedMetadata(playlist.url)
+                    database.withTransaction {
+                        requiredPlaylists.forEach { playlist ->
+                            channelDao.deleteOrphanedMetadata(playlist.url)
+                        }
                     }
+                    replaceExtensionContributions(
+                        cancelPlaylistUrls = requiredPlaylistUrls,
+                        schedulePlaylistUrls = requiredPlaylistUrls,
+                    )
+                } finally {
+                    staging.close()
                 }
-                replaceExtensionContributions(
-                    cancelPlaylistUrls = requiredPlaylistUrls,
-                    schedulePlaylistUrls = requiredPlaylistUrls,
-                )
-            } finally {
-                staging.close()
             }
         }
     }
@@ -1033,6 +1087,10 @@ internal class PlaylistRepositoryImpl @Inject constructor(
 
     override suspend fun getPlaylistWithChannels(url: String): PlaylistWithChannels? = playlistDao.getByUrlWithChannels(url)
 
+    override suspend fun getChannelCount(playlistUrl: String): Int = withContext(Dispatchers.IO) {
+        channelDao.getCountByPlaylistUrl(playlistUrl)
+    }
+
     override suspend fun get(url: String): Playlist? = playlistDao.get(url)
 
     override suspend fun getAll(): List<Playlist> = playlistDao.getAll()
@@ -1448,7 +1506,7 @@ internal class PlaylistRepositoryImpl @Inject constructor(
         val request = Request.Builder()
             .url(url)
             .build()
-        val response = okHttpClient.newCall(request).execute()
+        val response = streamingOkHttpClient.newCall(request).execute()
         if (!response.isSuccessful) {
             response.close()
             throw IOException("Unable to download playlist (HTTP ${response.code})")

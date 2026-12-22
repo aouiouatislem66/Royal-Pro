@@ -42,19 +42,17 @@ object RoyalJsonParser {
             else -> outer
         }
 
-        val banned = payload.optBoolean("banned", false)
-        val notice = RoyalServerNotice(
-            msgActive = payload.optBoolean("msg_active", false),
-            msgTitle = payload.optString("msg_title", ""),
-            msgBody = payload.optString("msg_body", ""),
-            tgActive = payload.optBoolean("tg_active", false),
-            tgUrl = payload.optString("tg_url", ""),
-        )
         val appInfo = parseAppInfoObject(payload)
         return RoyalAuthResponse(
-            banned = banned,
+            banned = appInfo.banned,
             appInfo = appInfo,
-            notice = notice,
+            notice = RoyalServerNotice(
+                msgActive = appInfo.msgActive,
+                msgTitle = appInfo.msgTitle,
+                msgBody = appInfo.msgBody,
+                tgActive = appInfo.tgActive,
+                tgUrl = appInfo.tgUrl,
+            ),
         )
     }
 
@@ -74,6 +72,12 @@ object RoyalJsonParser {
         put("price", model.price)
         put("subtitle_url", model.subtitleUrl)
         put("mac_registered", model.macRegistered)
+        put("banned", model.banned)
+        put("msg_active", model.msgActive)
+        put("msg_title", model.msgTitle)
+        put("msg_body", model.msgBody)
+        put("tg_active", model.tgActive)
+        put("tg_url", model.tgUrl)
         put(
             "android_testing",
             buildJsonObject {
@@ -105,6 +109,71 @@ object RoyalJsonParser {
             val obj = json.parseToJsonElement(rawJson) as? JsonObject ?: return null
             parseAppInfoObject(obj)
         }.getOrNull()
+    }
+
+    fun parseLanguages(rawJson: String?): List<LanguageModel> {
+        if (rawJson.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val root = json.parseToJsonElement(rawJson)
+            val array = when (root) {
+                is JsonArray -> root
+                is JsonObject -> (root["languages"] as? JsonArray)
+                    ?: (root["data"] as? JsonArray)
+                    ?: return emptyList()
+
+                else -> return emptyList()
+            }
+            array.mapNotNull { element ->
+                val obj = element as? JsonObject ?: return@mapNotNull null
+                val wordsObj = (obj["words"] as? JsonObject) ?: (obj["words_model"] as? JsonObject)
+                LanguageModel(
+                    id = obj.optString("id", ""),
+                    code = obj.optString("code", ""),
+                    name = obj.optString("name", ""),
+                    words = parseWordModels(wordsObj),
+                )
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    fun resolveWordsForLanguage(
+        languages: List<LanguageModel>,
+        languageCode: String,
+    ): WordModels {
+        if (languages.isEmpty()) return WordModels()
+        val normalized = languageCode.trim().lowercase()
+        val primaryCode = normalized.substringBefore('-').substringBefore('_')
+        val matched = languages.firstOrNull { it.code.equals(normalized, ignoreCase = true) }
+            ?: languages.firstOrNull { it.code.equals(primaryCode, ignoreCase = true) }
+            ?: languages.firstOrNull { it.code.equals("en", ignoreCase = true) }
+            ?: languages.firstOrNull()
+        return matched?.words ?: WordModels()
+    }
+
+    private fun parseWordModels(obj: JsonObject?): WordModels {
+        val defaults = WordModels()
+        if (obj == null) return defaults
+        return WordModels(
+            noPlaylistDescription = obj.optNonBlank("no_playlist_description", defaults.noPlaylistDescription),
+            subRemaining = obj.optNonBlank("sub_remaining", defaults.subRemaining),
+            days = obj.optNonBlank("days", defaults.days),
+            toAddManage = obj.optNonBlank("to_add_manage", defaults.toAddManage),
+            trialEnded = obj.optNonBlank("trial_ended", defaults.trialEnded),
+            tvMacExpired = obj.optNonBlank("tv_mac_expired", defaults.tvMacExpired),
+            toContinue = obj.optNonBlank("to_continue", defaults.toContinue),
+            viaWebsite = obj.optNonBlank("via_website", defaults.viaWebsite),
+            exit = obj.optNonBlank("exit", defaults.exit),
+            exitDescription = obj.optNonBlank("exit_description", defaults.exitDescription),
+            strYes = obj.optNonBlank("str_yes", obj.optNonBlank("yes", defaults.strYes)),
+            no = obj.optNonBlank("no", defaults.no),
+            playlistIsNotWorking = obj.optNonBlank("playlist_is_not_working", defaults.playlistIsNotWorking),
+            strContinue = obj.optNonBlank("str_continue", obj.optNonBlank("continue", defaults.strContinue)),
+            cancel = obj.optNonBlank("cancel", defaults.cancel),
+            deviceKey = obj.optNonBlank("device_key", defaults.deviceKey),
+            ok = obj.optNonBlank("ok", defaults.ok),
+            openWebsite = obj.optNonBlank("open_website", defaults.openWebsite),
+            macAddress = obj.optNonBlank("mac_address", defaults.macAddress),
+        )
     }
 
     private fun parseAppInfoObject(obj: JsonObject): AppInfoModel {
@@ -145,8 +214,17 @@ object RoyalJsonParser {
                 isIbo = testingObj?.optBoolean("ibo", false) ?: false,
                 isVu = testingObj?.optBoolean("vu", false) ?: false,
             ),
+            banned = obj.optBoolean("banned", false),
+            msgActive = obj.optBoolean("msg_active", false),
+            msgTitle = obj.optString("msg_title", ""),
+            msgBody = obj.optString("msg_body", ""),
+            tgActive = obj.optBoolean("tg_active", false),
+            tgUrl = obj.optString("tg_url", ""),
         )
     }
+
+    private fun JsonObject.optNonBlank(key: String, defaultValue: String): String =
+        optString(key, defaultValue).trim().ifEmpty { defaultValue }
 
     private fun JsonObject.optString(key: String, defaultValue: String): String {
         val primitive = this[key] as? JsonPrimitive ?: return defaultValue

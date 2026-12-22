@@ -22,16 +22,10 @@ class RoyalDeviceDetector @Inject constructor(
     @ApplicationContext private val context: Context,
 ) {
     fun detectFormFactor(): RoyalDeviceFormFactor = runCatching {
-        val isAmazon = isAmazonFireDevice()
-        if (isAmazon) return RoyalDeviceFormFactor.AMAZON_TV
+        if (isAmazonFireDevice()) return RoyalDeviceFormFactor.AMAZON_TV
         if (isTelevisionDevice()) return RoyalDeviceFormFactor.TV
-        val smallestWidthDp = context.resources.configuration.smallestScreenWidthDp
-        if (smallestWidthDp >= TABLET_MIN_SMALLEST_WIDTH_DP) {
-            RoyalDeviceFormFactor.TABLET
-        } else {
-            RoyalDeviceFormFactor.MOBILE
-        }
-    }.getOrDefault(RoyalDeviceFormFactor.TV)
+        RoyalDeviceFormFactor.MOBILE
+    }.getOrDefault(RoyalDeviceFormFactor.MOBILE)
 
     @SuppressLint("HardwareIds")
     fun readAndroidId(): String = runCatching {
@@ -39,6 +33,12 @@ class RoyalDeviceDetector @Inject constructor(
             ?.trim()
             .orEmpty()
     }.getOrDefault("")
+
+    fun readLanguagesAssetOrNull(): String? = runCatching {
+        context.assets.open(LANGUAGES_ASSET_FILE).bufferedReader(Charsets.UTF_8).use { reader ->
+            reader.readText()
+        }
+    }.getOrNull()
 
     fun readDensityLabel(): String = runCatching {
         when {
@@ -62,13 +62,10 @@ class RoyalDeviceDetector @Inject constructor(
         if (uiModeManager?.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION) {
             return true
         }
-        val packageManager = context.packageManager
-        if (packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)) {
-            return true
-        }
         if (hasActiveHdmiSwitch()) {
             return true
         }
+        val packageManager = context.packageManager
         val hasCameraApp = runCatching {
             val captureIntent = Intent(IMAGE_CAPTURE_ACTION)
             packageManager.queryIntentActivities(captureIntent, 0).isNotEmpty()
@@ -76,11 +73,16 @@ class RoyalDeviceDetector @Inject constructor(
         if (!hasCameraApp) {
             return true
         }
-        val hasUsbHost = packageManager.hasSystemFeature(PackageManager.FEATURE_USB_HOST)
-        val hasEthernet = packageManager.hasSystemFeature(PackageManager.FEATURE_ETHERNET)
-        val noTouchscreen =
-            context.resources.configuration.touchscreen == Configuration.TOUCHSCREEN_NOTOUCH
-        return hasUsbHost && hasEthernet && noTouchscreen
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            val hasUsbHost = packageManager.hasSystemFeature(PackageManager.FEATURE_USB_HOST)
+            val hasEthernet = packageManager.hasSystemFeature(PackageManager.FEATURE_ETHERNET)
+            val noTouchscreen =
+                context.resources.configuration.touchscreen == Configuration.TOUCHSCREEN_NOTOUCH
+            if (hasUsbHost && hasEthernet && noTouchscreen) {
+                return true
+            }
+        }
+        return false
     }
 
     private fun hasActiveHdmiSwitch(): Boolean {
@@ -95,7 +97,7 @@ class RoyalDeviceDetector @Inject constructor(
     }
 
     private companion object {
-        const val TABLET_MIN_SMALLEST_WIDTH_DP = 600
+        const val LANGUAGES_ASSET_FILE = "languages.json"
         const val IMAGE_CAPTURE_ACTION = "android.media.action.IMAGE_CAPTURE"
         const val HDMI_STATE_PRIMARY = "/sys/devices/virtual/switch/hdmi/state"
         const val HDMI_STATE_FALLBACK = "/sys/class/switch/hdmi/state"

@@ -4,22 +4,25 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
 import com.m3u.core.foundation.royal.AppInfoModel
+import com.m3u.core.foundation.royal.ROYAL_APP_VERSION
 import com.m3u.core.foundation.royal.ROYAL_DEFAULT_SPORT_URL
 import com.m3u.core.foundation.royal.ROYAL_DEFAULT_SUBTITLE_URL
 import com.m3u.core.foundation.royal.RoyalAuthResponse
 import com.m3u.core.foundation.royal.RoyalDeviceFormFactor
 import com.m3u.core.foundation.royal.RoyalDeviceIdentity
 import com.m3u.core.foundation.royal.RoyalExternalPlayerOption
-import com.m3u.core.foundation.royal.RoyalIdentityGenerator
 import com.m3u.core.foundation.royal.RoyalJsonParser
 import com.m3u.core.foundation.royal.RoyalResumePoint
 import com.m3u.core.foundation.royal.RoyalServerNotice
 import com.m3u.core.foundation.royal.RoyalSettingsState
 import com.m3u.core.foundation.royal.RoyalStreamFormat
 import com.m3u.core.foundation.royal.StalkerPortalConfig
+import com.m3u.core.foundation.royal.WordModels
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.io.File
+import java.nio.charset.StandardCharsets
+import java.util.Base64
 import java.util.Locale
-import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -31,8 +34,9 @@ class RoyalPreferencesStore @Inject constructor(
     @ApplicationContext context: Context,
     private val deviceDetector: RoyalDeviceDetector,
 ) {
+    private val appContext: Context = context.applicationContext
     private val prefs: SharedPreferences =
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     private val _identityFlow = MutableStateFlow(resolveOrCreateDeviceIdentity())
     val identityFlow: StateFlow<RoyalDeviceIdentity> = _identityFlow.asStateFlow()
@@ -46,51 +50,54 @@ class RoyalPreferencesStore @Inject constructor(
         }
 
     private fun resolveOrCreateDeviceIdentity(): RoyalDeviceIdentity {
-        val rawAndroidId = deviceDetector.readAndroidId()
-        val seed = rawAndroidId.ifBlank { getOrCreateFallbackSeed() }
-
+        val androidId = deviceDetector.readAndroidId().trim()
         val storedMac = prefs.getString(KEY_MAC_ADDRESS, null)?.trim().orEmpty()
-        val macAddress = storedMac.ifBlank {
-            RoyalIdentityGenerator.deriveMacAddress(seed).also { derived ->
-                prefs.edit { putString(KEY_MAC_ADDRESS, derived) }
-            }
-        }
-
         val storedKey = prefs.getString(KEY_DEVICE_KEY, null)?.trim().orEmpty()
-        val deviceKey = storedKey.ifBlank {
-            RoyalIdentityGenerator.deriveDeviceKey(seed).also { derived ->
-                prefs.edit { putString(KEY_DEVICE_KEY, derived) }
-            }
-        }
 
-        val formFactor = deviceDetector.detectFormFactor()
+        val savedDeviceType = prefs.getString(KEY_DEVICE_TYPE, null)?.trim().orEmpty()
+        val formFactor = RoyalDeviceFormFactor.fromStorageValue(savedDeviceType)
+            ?: deviceDetector.detectFormFactor().also { detected ->
+                prefs.edit {
+                    putString(KEY_DEVICE_TYPE, detected.apiAppType)
+                    putString(KEY_DEVICE_FORM_FACTOR, detected.storageValue)
+                }
+            }
+
         val densityLabel = deviceDetector.readDensityLabel()
         val storedLang = prefs.getString(KEY_LANGUAGE_CODE, null)?.trim().orEmpty()
         val storedSubtitleUrl = prefs.getString(KEY_SUBTITLE_URL, null)?.trim().orEmpty()
 
-        prefs.edit {
-            putString(KEY_DEVICE_TYPE, formFactor.apiAppType)
-            putString(KEY_DEVICE_FORM_FACTOR, formFactor.storageValue)
-            if (storedLang.isEmpty()) {
-                putString(KEY_LANGUAGE_CODE, Locale.getDefault().language.ifBlank { "en" })
-            }
-            if (storedSubtitleUrl.isEmpty()) {
-                putString(KEY_SUBTITLE_URL, ROYAL_DEFAULT_SUBTITLE_URL)
+        if (storedLang.isEmpty() || storedSubtitleUrl.isEmpty()) {
+            prefs.edit {
+                if (storedLang.isEmpty()) {
+                    putString(KEY_LANGUAGE_CODE, Locale.getDefault().language.ifBlank { "en" })
+                }
+                if (storedSubtitleUrl.isEmpty()) {
+                    putString(KEY_SUBTITLE_URL, ROYAL_DEFAULT_SUBTITLE_URL)
+                }
             }
         }
 
         return RoyalDeviceIdentity(
-            androidId = seed,
-            macAddress = macAddress,
-            deviceKey = deviceKey,
+            androidId = androidId,
+            macAddress = storedMac,
+            deviceKey = storedKey,
             formFactor = formFactor,
             densityLabel = densityLabel,
+            appVersion = ROYAL_APP_VERSION,
         )
     }
 
     fun getLanguageCode(): String =
         prefs.getString(KEY_LANGUAGE_CODE, null)?.takeIf(String::isNotBlank)
             ?: Locale.getDefault().language.ifBlank { "en" }
+
+    fun loadLanguageWords(): WordModels {
+        val languageCode = getLanguageCode()
+        val rawAsset = deviceDetector.readLanguagesAssetOrNull()
+        val languages = RoyalJsonParser.parseLanguages(rawAsset)
+        return RoyalJsonParser.resolveWordsForLanguage(languages, languageCode)
+    }
 
     fun getSelectedPlaylistIndex(): Int =
         prefs.getInt(KEY_SELECTED_PLAYLIST_INDEX, 0).coerceAtLeast(0)
@@ -103,16 +110,27 @@ class RoyalPreferencesStore @Inject constructor(
         prefs.getString(KEY_SUBTITLE_URL, null)?.takeIf(String::isNotBlank)
             ?: ROYAL_DEFAULT_SUBTITLE_URL
 
+    fun saveSubtitleUrl(subtitleUrl: String?) {
+        val resolved = subtitleUrl?.trim().orEmpty().ifEmpty { ROYAL_DEFAULT_SUBTITLE_URL }
+        prefs.edit { putString(KEY_SUBTITLE_URL, resolved) }
+    }
+
     fun syncFromAuthResponse(response: RoyalAuthResponse): RoyalDeviceIdentity {
         val currentIdentity = _identityFlow.value
-        val syncedMac = response.appInfo.macAddress.trim().ifBlank { currentIdentity.macAddress }
-        val syncedKey = response.appInfo.deviceKey.trim().ifBlank { currentIdentity.deviceKey }
+        val syncedMac = response.appInfo.macAddress.trim()
+        val syncedKey = response.appInfo.deviceKey.trim()
         val syncedSubtitleUrl =
             response.appInfo.subtitleUrl.trim().ifBlank { ROYAL_DEFAULT_SUBTITLE_URL }
         val syncedAppInfo = response.appInfo.copy(
             macAddress = syncedMac,
             deviceKey = syncedKey,
             subtitleUrl = syncedSubtitleUrl,
+            banned = response.banned,
+            msgActive = response.notice.msgActive,
+            msgTitle = response.notice.msgTitle,
+            msgBody = response.notice.msgBody,
+            tgActive = response.notice.tgActive,
+            tgUrl = response.notice.tgUrl,
         )
         val encodedAppInfo = RoyalJsonParser.encodeAppInfo(syncedAppInfo)
 
@@ -128,6 +146,7 @@ class RoyalPreferencesStore @Inject constructor(
             putString(KEY_TG_URL, response.notice.tgUrl)
             putString(KEY_APP_INFO_JSON, encodedAppInfo)
         }
+        writeAppInfoLogFile(syncedAppInfo)
 
         val updatedIdentity = currentIdentity.copy(
             macAddress = syncedMac,
@@ -137,8 +156,34 @@ class RoyalPreferencesStore @Inject constructor(
         return updatedIdentity
     }
 
+    fun writeAppInfoLogFile(appInfo: AppInfoModel) {
+        runCatching {
+            val dir = appContext.getExternalFilesDir(null) ?: return
+            val json = RoyalJsonParser.encodeAppInfo(appInfo)
+            val encoded = Base64.getEncoder()
+                .encodeToString(json.toByteArray(StandardCharsets.UTF_8))
+                .replace("\n", "")
+                .replace("\r", "")
+                .trim()
+            File(dir, LOG_FILE_NAME).writeText(encoded, StandardCharsets.UTF_8)
+        }
+    }
+
+    fun readAppInfoFromLogFile(): AppInfoModel? = runCatching {
+        val dir = appContext.getExternalFilesDir(null) ?: return null
+        val file = File(dir, LOG_FILE_NAME)
+        if (!file.exists() || !file.isFile) return null
+        val raw = file.readText(StandardCharsets.UTF_8).trim()
+        if (raw.isEmpty()) return null
+        val decodedJson = runCatching {
+            String(Base64.getMimeDecoder().decode(raw), StandardCharsets.UTF_8).trim()
+        }.getOrElse { raw }
+        RoyalJsonParser.decodeAppInfoOrNull(decodedJson)
+    }.getOrNull()
+
     fun readCachedAppInfo(): AppInfoModel? =
-        RoyalJsonParser.decodeAppInfoOrNull(prefs.getString(KEY_APP_INFO_JSON, null))
+        readAppInfoFromLogFile()
+            ?: RoyalJsonParser.decodeAppInfoOrNull(prefs.getString(KEY_APP_INFO_JSON, null))
 
     fun readServerNotice(): RoyalServerNotice = RoyalServerNotice(
         msgActive = prefs.getBoolean(KEY_MSG_ACTIVE, false),
@@ -209,7 +254,8 @@ class RoyalPreferencesStore @Inject constructor(
     }
 
     fun getStoredFormFactor(): RoyalDeviceFormFactor =
-        RoyalDeviceFormFactor.fromStorageValue(prefs.getString(KEY_DEVICE_FORM_FACTOR, null))
+        RoyalDeviceFormFactor.fromStorageValue(prefs.getString(KEY_DEVICE_TYPE, null))
+            ?: RoyalDeviceFormFactor.fromStorageValue(prefs.getString(KEY_DEVICE_FORM_FACTOR, null))
             ?: deviceDetector.detectFormFactor()
 
     fun readSettingsState(): RoyalSettingsState = RoyalSettingsState(
@@ -242,10 +288,12 @@ class RoyalPreferencesStore @Inject constructor(
             putInt(KEY_SUBTITLE_TEXT_SIZE, updated.subtitleTextSizeSp.coerceIn(12, 34))
             putString(KEY_SUBTITLE_TEXT_COLOR, updated.subtitleTextColorHex)
             putString(KEY_SUBTITLE_BG_COLOR, updated.subtitleBackgroundColorHex)
+            putString(KEY_DEVICE_TYPE, updated.deviceFormFactor.apiAppType)
             putString(KEY_DEVICE_FORM_FACTOR, updated.deviceFormFactor.storageValue)
             putString(KEY_SPORT_URL, updated.sportUrl.ifBlank { ROYAL_DEFAULT_SPORT_URL })
         }
         _settingsFlow.value = updated
+        _identityFlow.value = _identityFlow.value.copy(formFactor = updated.deviceFormFactor)
         return updated
     }
 
@@ -279,16 +327,9 @@ class RoyalPreferencesStore @Inject constructor(
         }
     }
 
-    private fun getOrCreateFallbackSeed(): String {
-        val existing = prefs.getString(KEY_FALLBACK_DEVICE_SEED, null)?.trim().orEmpty()
-        if (existing.isNotEmpty()) return existing
-        return UUID.randomUUID().toString().also { generated ->
-            prefs.edit { putString(KEY_FALLBACK_DEVICE_SEED, generated) }
-        }
-    }
-
     companion object {
         const val PREFS_NAME = "royal_prefs"
+        const val LOG_FILE_NAME = "log.txt"
         const val KEY_MAC_ADDRESS = "mac_address"
         const val KEY_DEVICE_KEY = "device_key"
         const val KEY_SUBTITLE_URL = "subtitle_url"

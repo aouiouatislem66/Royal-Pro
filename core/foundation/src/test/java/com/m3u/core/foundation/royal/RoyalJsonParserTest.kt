@@ -71,6 +71,11 @@ class RoyalJsonParserTest {
             deviceKey = "990011",
             expiredDate = "2028-01-01 12:00:00",
             urls = listOf(RoyalUrlEntry(id = "7", name = "Backup", url = "https://example.org/list.m3u", type = "m3u")),
+            msgActive = true,
+            msgTitle = "Notice",
+            msgBody = "Body",
+            tgActive = true,
+            tgUrl = "https://t.me/royalpro_support",
         )
         val encoded = RoyalJsonParser.encodeAppInfo(model)
         val decoded = RoyalJsonParser.decodeAppInfoOrNull(encoded)
@@ -78,5 +83,47 @@ class RoyalJsonParserTest {
         assertEquals(model.macAddress, decoded.macAddress)
         assertEquals(model.deviceKey, decoded.deviceKey)
         assertEquals(model.urls, decoded.urls)
+        assertEquals("3.99$ | 1000 DA/دج", decoded.price)
+        assertEquals(ROYAL_DEFAULT_SUBTITLE_URL, decoded.subtitleUrl)
+        assertTrue(decoded.msgActive)
+        assertEquals("Notice", decoded.msgTitle)
+        assertTrue(decoded.tgActive)
+    }
+
+    @Test
+    fun `parses languages json and resolves selected language words with fallback`() {
+        val raw = """
+            [
+              {
+                "id": "1",
+                "code": "en",
+                "name": "English",
+                "words": {
+                  "str_continue": "Continue",
+                  "playlist_is_not_working": "Playlist failed"
+                }
+              },
+              {
+                "id": "2",
+                "code": "fr",
+                "name": "Français",
+                "words": {
+                  "str_continue": "Continuer",
+                  "cancel": "Annuler",
+                  "playlist_is_not_working": "Playlist invalide"
+                }
+              }
+            ]
+        """.trimIndent()
+        val parsed = RoyalJsonParser.parseLanguages(raw)
+        assertEquals(2, parsed.size)
+        val frWords = RoyalJsonParser.resolveWordsForLanguage(parsed, "fr-FR")
+        assertEquals("Continuer", frWords.strContinue)
+        assertEquals("Annuler", frWords.cancel)
+        assertEquals("Playlist invalide", frWords.playlistIsNotWorking)
+
+        val fallbackWords = RoyalJsonParser.resolveWordsForLanguage(parsed, "de")
+        assertEquals("Playlist failed", fallbackWords.playlistIsNotWorking)
+        assertEquals(WordModels(), RoyalJsonParser.resolveWordsForLanguage(emptyList(), "en"))
     }
 }

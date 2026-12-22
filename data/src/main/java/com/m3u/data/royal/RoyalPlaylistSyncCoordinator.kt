@@ -46,6 +46,7 @@ class RoyalPlaylistSyncCoordinator @Inject constructor(
                     updatedAtEpochMillis = System.currentTimeMillis(),
                 )
                 stalkerPortalGateway.activatePortal(config)
+                preferencesStore.markPlaylistSynced()
                 RoyalSyncResult.RoutedToStalker(config)
             }
 
@@ -71,8 +72,8 @@ class RoyalPlaylistSyncCoordinator @Inject constructor(
                         type = null,
                         callback = onChannelCount,
                     )
-                    preferencesStore.markPlaylistSynced()
                 }
+                preferencesStore.markPlaylistSynced()
                 RoyalSyncResult.RoutedToHome
             }
 
@@ -96,8 +97,8 @@ class RoyalPlaylistSyncCoordinator @Inject constructor(
                         url = target.url,
                         callback = onChannelCount,
                     )
-                    preferencesStore.markPlaylistSynced()
                 }
+                preferencesStore.markPlaylistSynced()
                 RoyalSyncResult.RoutedToHome
             }
 

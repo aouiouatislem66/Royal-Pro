@@ -54,46 +54,81 @@ class RoyalSubscriptionEvaluatorTest {
         )
         val notice = assertIs<RoyalSubscriptionDecision.ShowNotice>(decision)
         assertEquals(RoyalNoticeKind.NO_PLAYLIST, notice.kind)
+        assertEquals(0, notice.dialogState)
+        assertEquals("", notice.title)
+        assertEquals(WordModels().noPlaylistDescription, notice.description)
         assertTrue(notice.canContinue)
     }
 
     @Test
     fun `expiring within 15 days shows remaining days notice`() {
+        val words = WordModels()
         val soonDate = formatter.format(baseTime.plusMillis(5L * 86_400_000L + 3_600_000L))
         val decision = RoyalSubscriptionEvaluator.evaluate(
             banned = false,
-            appInfo = AppInfoModel(expiredDate = soonDate, urls = listOf(RoyalUrlEntry("1", "Main", "http://a"))),
-            words = WordModels(),
+            appInfo = AppInfoModel(
+                expiredDate = soonDate,
+                urls = listOf(
+                    RoyalUrlEntry("1", "Main", "http://a"),
+                    RoyalUrlEntry("2", "Backup", "http://b"),
+                ),
+            ),
+            words = words,
             nowEpochMillis = baseTime.toEpochMilli(),
             zoneId = ZoneOffset.UTC,
         )
         val notice = assertIs<RoyalSubscriptionDecision.ShowNotice>(decision)
         assertEquals(RoyalNoticeKind.EXPIRING_SOON, notice.kind)
+        assertEquals(2, notice.dialogState)
         assertEquals(5, notice.remainingDays)
+        assertEquals("${words.subRemaining} 5 ${words.days}", notice.title)
+        assertEquals(words.toAddManage, notice.description)
         assertTrue(notice.canContinue)
+
+        val demoDecision = RoyalSubscriptionEvaluator.evaluate(
+            banned = false,
+            appInfo = AppInfoModel(
+                expiredDate = soonDate,
+                urls = listOf(RoyalUrlEntry("0", "Demo", "http://demo")),
+            ),
+            words = words,
+            nowEpochMillis = baseTime.toEpochMilli(),
+            zoneId = ZoneOffset.UTC,
+        )
+        val demoNotice = assertIs<RoyalSubscriptionDecision.ShowNotice>(demoDecision)
+        assertEquals(1, demoNotice.dialogState)
+        assertEquals(words.noPlaylistDescription, demoNotice.description)
     }
 
     @Test
     fun `expired trial and expired paid states block continuation`() {
+        val words = WordModels()
         val pastDate = formatter.format(baseTime.minusMillis(86_400_000L))
         val trialDecision = RoyalSubscriptionEvaluator.evaluate(
             banned = false,
             appInfo = AppInfoModel(expiredDate = pastDate, isTrial = 1),
+            words = words,
             nowEpochMillis = baseTime.toEpochMilli(),
             zoneId = ZoneOffset.UTC,
         )
         val trialNotice = assertIs<RoyalSubscriptionDecision.ShowNotice>(trialDecision)
         assertEquals(RoyalNoticeKind.TRIAL_ENDED, trialNotice.kind)
+        assertEquals(-1, trialNotice.dialogState)
+        assertEquals(words.trialEnded, trialNotice.title)
+        assertEquals("${words.toContinue} 3.99$ | 1000 DA/دج ${words.viaWebsite}", trialNotice.description)
         assertFalse(trialNotice.canContinue)
 
         val expiredDecision = RoyalSubscriptionEvaluator.evaluate(
             banned = false,
             appInfo = AppInfoModel(expiredDate = "", isTrial = 0),
+            words = words,
             nowEpochMillis = baseTime.toEpochMilli(),
             zoneId = ZoneOffset.UTC,
         )
         val expiredNotice = assertIs<RoyalSubscriptionDecision.ShowNotice>(expiredDecision)
         assertEquals(RoyalNoticeKind.EXPIRED, expiredNotice.kind)
+        assertEquals(-1, expiredNotice.dialogState)
+        assertEquals(words.tvMacExpired, expiredNotice.title)
         assertFalse(expiredNotice.canContinue)
     }
 
@@ -102,6 +137,15 @@ class RoyalSubscriptionEvaluatorTest {
         val demoOnly = AppInfoModel(urls = listOf(RoyalUrlEntry(id = "0", name = "Demo", url = "")))
         assertNull(RoyalSubscriptionEvaluator.resolveAutoRouteEntry(demoOnly, selectedIndex = 0, isAmazon = false))
         assertNotNull(RoyalSubscriptionEvaluator.resolveAutoRouteEntry(demoOnly, selectedIndex = 0, isAmazon = true))
+
+        val demoFirstMulti = AppInfoModel(
+            urls = listOf(
+                RoyalUrlEntry(id = "0", name = "Demo", url = "http://demo"),
+                RoyalUrlEntry(id = "2", name = "Two", url = "http://two"),
+            ),
+        )
+        assertNull(RoyalSubscriptionEvaluator.resolveAutoRouteEntry(demoFirstMulti, selectedIndex = 1, isAmazon = false))
+        assertEquals("Two", RoyalSubscriptionEvaluator.resolveAutoRouteEntry(demoFirstMulti, selectedIndex = 1, isAmazon = true)?.name)
 
         val multi = AppInfoModel(
             urls = listOf(

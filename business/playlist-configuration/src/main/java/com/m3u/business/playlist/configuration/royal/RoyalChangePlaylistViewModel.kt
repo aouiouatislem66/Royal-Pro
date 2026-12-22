@@ -21,6 +21,7 @@ import com.m3u.data.royal.RoyalSyncResult
 import com.m3u.data.royal.StalkerPortalGateway
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -78,48 +79,66 @@ class RoyalChangePlaylistViewModel @Inject constructor(
     fun reloadServerPortals() {
         if (_state.value.isBusy) return
         viewModelScope.launch {
-            _state.update { it.copy(isBusy = true, errorMessage = null) }
-            when (val outcome = authRepository.authenticate()) {
-                is RoyalAuthOutcome.Failed -> {
-                    _state.update {
-                        it.copy(
-                            isBusy = false,
-                            errorMessage = outcome.reason,
-                        )
+            _state.update {
+                it.copy(
+                    isBusy = true,
+                    syncPhase = "Refreshing",
+                    syncedChannelCount = 0,
+                    errorMessage = null,
+                )
+            }
+            try {
+                when (val outcome = authRepository.authenticate()) {
+                    is RoyalAuthOutcome.Failed -> {
+                        _state.update {
+                            it.copy(errorMessage = outcome.reason)
+                        }
+                    }
+
+                    is RoyalAuthOutcome.Authenticated -> {
+                        val identity = preferencesStore.identityFlow.value
+                        val languageCode = preferencesStore.getLanguageCode()
+                        if (outcome.response.banned) {
+                            val supportUrl = outcome.response.notice.tgUrl
+                                .trim()
+                                .ifEmpty { ROYAL_TELEGRAM_URL }
+                            _state.update {
+                                it.copy(
+                                    bannedDialog = RoyalDialogState.Banned(
+                                        copy = RoyalBanLocalizedCopy.forLanguage(languageCode),
+                                        macAddress = identity.macAddress,
+                                        deviceKey = identity.deviceKey,
+                                        supportUrl = supportUrl,
+                                    ),
+                                )
+                            }
+                        } else {
+                            val notice = outcome.response.notice
+                            _state.update {
+                                it.copy(
+                                    remoteUrls = outcome.response.appInfo.urls,
+                                    selectedIndex = preferencesStore.getSelectedPlaylistIndex(),
+                                    noticeTitle = if (notice.msgActive) notice.msgTitle else "",
+                                    noticeBody = if (notice.msgActive) notice.msgBody else "",
+                                    errorMessage = null,
+                                )
+                            }
+                        }
                     }
                 }
-
-                is RoyalAuthOutcome.Authenticated -> {
-                    val identity = preferencesStore.identityFlow.value
-                    val languageCode = preferencesStore.getLanguageCode()
-                    if (outcome.response.banned) {
-                        val supportUrl = outcome.response.notice.tgUrl
-                            .trim()
-                            .ifEmpty { ROYAL_TELEGRAM_URL }
-                        _state.update {
-                            it.copy(
-                                isBusy = false,
-                                bannedDialog = RoyalDialogState.Banned(
-                                    copy = RoyalBanLocalizedCopy.forLanguage(languageCode),
-                                    macAddress = identity.macAddress,
-                                    deviceKey = identity.deviceKey,
-                                    supportUrl = supportUrl,
-                                ),
-                            )
-                        }
-                    } else {
-                        val notice = outcome.response.notice
-                        _state.update {
-                            it.copy(
-                                isBusy = false,
-                                remoteUrls = outcome.response.appInfo.urls,
-                                selectedIndex = preferencesStore.getSelectedPlaylistIndex(),
-                                noticeTitle = if (notice.msgActive) notice.msgTitle else "",
-                                noticeBody = if (notice.msgActive) notice.msgBody else "",
-                                errorMessage = null,
-                            )
-                        }
-                    }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Throwable) {
+                _state.update {
+                    it.copy(errorMessage = error.message ?: "Unable to reload server portals.")
+                }
+            } finally {
+                _state.update {
+                    it.copy(
+                        isBusy = false,
+                        syncPhase = "",
+                        syncedChannelCount = 0,
+                    )
                 }
             }
         }
@@ -130,23 +149,54 @@ class RoyalChangePlaylistViewModel @Inject constructor(
         val entry = current.remoteUrls.getOrNull(index) ?: return
         if (current.isBusy) return
         preferencesStore.setSelectedPlaylistIndex(index)
-        _state.update { it.copy(selectedIndex = index, isBusy = true, errorMessage = null) }
-        viewModelScope.launch {
-            val target = RoyalUrlClassifier.classify(entry, fallbackMac = current.macAddress)
-            handleSyncResult(
-                syncCoordinator.syncAndPrepareTarget(
-                    target = target,
-                    forceRefresh = false,
-                    panelEntryId = entry.id,
-                    macAddress = current.macAddress,
-                    origin = RoyalPlaylistOrigin.PANEL,
-                    selectedIndex = index,
-                ),
+        _state.update {
+            it.copy(
+                selectedIndex = index,
+                isBusy = true,
+                syncPhase = "Connecting",
+                syncedChannelCount = 0,
+                errorMessage = null,
             )
+        }
+        viewModelScope.launch {
+            try {
+                val target = RoyalUrlClassifier.classify(entry, fallbackMac = current.macAddress)
+                handleSyncResult(
+                    syncCoordinator.syncAndPrepareTarget(
+                        target = target,
+                        forceRefresh = false,
+                        panelEntryId = entry.id,
+                        macAddress = current.macAddress,
+                        origin = RoyalPlaylistOrigin.PANEL,
+                        selectedIndex = index,
+                        onChannelCount = { count ->
+                            _state.update { it.copy(syncedChannelCount = count) }
+                        },
+                        onPhase = { phase ->
+                            _state.update { it.copy(syncPhase = phase) }
+                        },
+                    ),
+                )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Throwable) {
+                _state.update {
+                    it.copy(errorMessage = error.message ?: "Playlist import failed.")
+                }
+            } finally {
+                _state.update {
+                    it.copy(
+                        isBusy = false,
+                        syncPhase = "",
+                        syncedChannelCount = 0,
+                    )
+                }
+            }
         }
     }
 
     fun openLocalPlaylist(playlist: Playlist) {
+        if (_state.value.isBusy) return
         viewModelScope.launch {
             stalkerPortalGateway.clearPortal()
             val sourceId = RoyalUrlClassifier.computeSourceId(playlist.url)
@@ -235,15 +285,44 @@ class RoyalChangePlaylistViewModel @Inject constructor(
         }
 
         viewModelScope.launch {
-            _state.update { it.copy(isBusy = true, errorMessage = null) }
-            handleSyncResult(
-                syncCoordinator.syncAndPrepareTarget(
-                    target = target,
-                    forceRefresh = true,
-                    macAddress = fallbackMac,
-                    origin = RoyalPlaylistOrigin.LOCAL,
-                ),
-            )
+            _state.update {
+                it.copy(
+                    isBusy = true,
+                    syncPhase = "Connecting",
+                    syncedChannelCount = 0,
+                    errorMessage = null,
+                )
+            }
+            try {
+                handleSyncResult(
+                    syncCoordinator.syncAndPrepareTarget(
+                        target = target,
+                        forceRefresh = true,
+                        macAddress = fallbackMac,
+                        origin = RoyalPlaylistOrigin.LOCAL,
+                        onChannelCount = { count ->
+                            _state.update { it.copy(syncedChannelCount = count) }
+                        },
+                        onPhase = { phase ->
+                            _state.update { it.copy(syncPhase = phase) }
+                        },
+                    ),
+                )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Throwable) {
+                _state.update {
+                    it.copy(errorMessage = error.message ?: "Playlist import failed.")
+                }
+            } finally {
+                _state.update {
+                    it.copy(
+                        isBusy = false,
+                        syncPhase = "",
+                        syncedChannelCount = 0,
+                    )
+                }
+            }
         }
     }
 
@@ -265,6 +344,8 @@ class RoyalChangePlaylistViewModel @Inject constructor(
                 _state.update {
                     it.copy(
                         isBusy = false,
+                        syncPhase = "",
+                        syncedChannelCount = 0,
                         navigationTarget = RoyalRouteTarget.MainHome,
                     )
                 }
@@ -274,6 +355,8 @@ class RoyalChangePlaylistViewModel @Inject constructor(
                 _state.update {
                     it.copy(
                         isBusy = false,
+                        syncPhase = "",
+                        syncedChannelCount = 0,
                         navigationTarget = RoyalRouteTarget.StalkerPortal(result.config),
                     )
                 }
@@ -283,6 +366,8 @@ class RoyalChangePlaylistViewModel @Inject constructor(
                 _state.update {
                     it.copy(
                         isBusy = false,
+                        syncPhase = "",
+                        syncedChannelCount = 0,
                         errorMessage = result.message,
                     )
                 }

@@ -3,6 +3,7 @@ package com.m3u.tv
 import android.content.Intent
 import android.graphics.Color as AndroidColor
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -23,6 +24,7 @@ import com.m3u.core.foundation.royal.ui.EXTRA_ROYAL_SKIP_SPLASH
 import com.m3u.core.foundation.royal.ui.enforceRoyalLandscape
 import com.m3u.core.foundation.royal.ui.exitApplicationCleanly
 import com.m3u.core.foundation.royal.ui.openExternalUrlSafely
+import com.m3u.i18n.R.string
 import com.m3u.tv.royal.TvChangePlaylistScreen
 import com.m3u.tv.royal.TvStalkerPortalScreen
 import dagger.hilt.android.AndroidEntryPoint
@@ -54,6 +56,16 @@ class ChangePlaylistActivity : ComponentActivity() {
             ) {
                 val state by viewModel.state.collectAsStateWithLifecycle()
                 var activeStalkerConfig by remember { mutableStateOf<StalkerPortalConfig?>(null) }
+
+                LaunchedEffect(state.errorMessage) {
+                    val error = state.errorMessage ?: return@LaunchedEffect
+                    val display = if (error == "invalid_input") {
+                        getString(string.feat_splash_error_invalid_input)
+                    } else {
+                        error
+                    }
+                    Toast.makeText(this@ChangePlaylistActivity, display, Toast.LENGTH_LONG).show()
+                }
 
                 LaunchedEffect(state.navigationTarget) {
                     when (val target = state.navigationTarget) {

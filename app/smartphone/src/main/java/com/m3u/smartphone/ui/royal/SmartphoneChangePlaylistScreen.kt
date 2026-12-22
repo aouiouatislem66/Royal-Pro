@@ -424,11 +424,31 @@ fun SmartphoneChangePlaylistScreen(
                 }
 
                 if (state.isBusy) {
-                    RoyalGifLoader(
-                        modifier = Modifier
-                            .align(Alignment.Center)
-                            .size(44.dp),
-                    )
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.align(Alignment.Center),
+                    ) {
+                        RoyalGifLoader(modifier = Modifier.size(44.dp))
+                        val progressText = buildString {
+                            if (state.syncPhase.isNotBlank()) {
+                                append(state.syncPhase)
+                            }
+                            if (state.syncedChannelCount > 0) {
+                                if (isNotEmpty()) append(" · ")
+                                append(state.syncedChannelCount)
+                            }
+                        }
+                        if (progressText.isNotBlank()) {
+                            Text(
+                                text = progressText,
+                                color = RoyalGoldColors.Yellow,
+                                fontFamily = RoyalFonts.Regular,
+                                fontSize = 11.sp,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
+                    }
                 }
             }
 

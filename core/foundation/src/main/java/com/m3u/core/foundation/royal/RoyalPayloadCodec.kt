@@ -27,17 +27,26 @@ object RoyalPayloadCodec {
         0x53, 0x6C, 0x47, 0x73, 0x6E, 0x75, 0x32, 0x71,
     )
 
+    fun obfuscate(
+        plainText: String,
+        random: Random = Random.Default,
+    ): String = encodeObfuscated(plainText, random)
+
+    fun deobfuscate(encoded: String): String = decodeObfuscated(encoded)
+
     fun encodeObfuscated(
         plainText: String,
         random: Random = Random.Default,
     ): String {
         val base64 = Base64.getEncoder()
             .encodeToString(plainText.toByteArray(StandardCharsets.UTF_8))
+            .replace(NEWLINE_REGEX, "")
             .trim()
         if (base64.isEmpty()) return "aa"
 
         val insertLength = random.nextInt(MAX_INSERT_LENGTH)
-        val insertPosition = minOf(random.nextInt(base64.length), MAX_INSERT_POSITION)
+        val maxPosition = minOf(base64.length - 1, MAX_INSERT_POSITION)
+        val insertPosition = if (maxPosition <= 0) 0 else random.nextInt(maxPosition + 1)
         val noise = buildString(insertLength) {
             repeat(insertLength) {
                 append(ALPHABET[random.nextInt(ALPHABET.length)])
@@ -78,7 +87,7 @@ object RoyalPayloadCodec {
             put("app_type", appType)
             put("version", version)
         }.toString()
-        return encodeObfuscated(json, random)
+        return obfuscate(json, random)
     }
 
     fun buildAuthPostBodyJson(
@@ -90,6 +99,7 @@ object RoyalPayloadCodec {
     ): String {
         val encodedDeviceId = Base64.getEncoder()
             .encodeToString(androidId.toByteArray(StandardCharsets.UTF_8))
+            .replace(NEWLINE_REGEX, "")
             .trim()
         val innerJson = buildJsonObject {
             put("app_device_id", encodedDeviceId)
@@ -97,7 +107,7 @@ object RoyalPayloadCodec {
             put("version", version)
             put("is_paid", isPaid)
         }.toString()
-        val obfuscatedData = encodeObfuscated(innerJson, random)
+        val obfuscatedData = obfuscate(innerJson, random)
             .replace(NEWLINE_REGEX, "")
             .trim()
         return buildJsonObject {

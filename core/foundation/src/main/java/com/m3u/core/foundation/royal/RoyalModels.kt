@@ -6,6 +6,7 @@ const val ROYAL_APP_VERSION = "5.1"
 const val ROYAL_DEFAULT_SUBTITLE_URL = "https://osubhub.9xtream4k.com"
 const val ROYAL_WEBSITE_URL = "https://royalpro.bond"
 const val ROYAL_TELEGRAM_URL = "https://t.me/royalpro_support"
+const val ROYAL_WHATSAPP_URL = "https://wa.me/"
 const val ROYAL_PRIMARY_API_URL = "https://api.royalpro.cyou"
 const val ROYAL_FALLBACK_API_URL = "https://royal-api.oefamily372.workers.dev"
 const val ROYAL_UPDATE_API_URL = "https://api.royalpro.cyou/update"
@@ -38,7 +39,11 @@ data class RoyalDeviceIdentity(
     val deviceKey: String,
     val formFactor: RoyalDeviceFormFactor,
     val densityLabel: String,
-)
+    val appVersion: String = ROYAL_APP_VERSION,
+) {
+    val deviceTag: String
+        get() = "${formFactor.apiAppType}_$appVersion"
+}
 
 @Immutable
 data class RoyalUrlEntry(
@@ -47,6 +52,38 @@ data class RoyalUrlEntry(
     val url: String = "",
     val type: String? = null,
     val isProtected: String = "0",
+)
+
+enum class RoyalPlaylistOrigin(val storageValue: String) {
+    PANEL("panel"),
+    LOCAL("local"),
+    ;
+
+    companion object {
+        fun fromStorageValue(value: String?): RoyalPlaylistOrigin? =
+            entries.firstOrNull { it.storageValue.equals(value, ignoreCase = true) }
+    }
+}
+
+@Immutable
+data class RoyalActivePlaylistSelection(
+    val origin: RoyalPlaylistOrigin,
+    val playlistId: String,
+    val playlistUrl: String,
+    val title: String,
+    val selectedIndex: Int = 0,
+    val sourceId: String = "",
+)
+
+@Immutable
+data class RoyalPanelPlaylistBinding(
+    val bindingKey: String,
+    val panelId: String,
+    val rawUrl: String,
+    val macAddress: String,
+    val roomPlaylistUrl: String,
+    val credentialFingerprint: String,
+    val lastSyncedEpochSeconds: Long,
 )
 
 @Immutable
@@ -74,6 +111,12 @@ data class AppInfoModel(
     val subtitleUrl: String = ROYAL_DEFAULT_SUBTITLE_URL,
     val macRegistered: Boolean = false,
     val testingModel: AndroidTestingModel = AndroidTestingModel(),
+    val banned: Boolean = false,
+    val msgActive: Boolean = false,
+    val msgTitle: String = "",
+    val msgBody: String = "",
+    val tgActive: Boolean = false,
+    val tgUrl: String = "",
 )
 
 @Immutable

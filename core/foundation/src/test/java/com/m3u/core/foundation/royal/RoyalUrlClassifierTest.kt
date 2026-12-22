@@ -75,4 +75,28 @@ class RoyalUrlClassifierTest {
             RoyalUrlClassifier.computeSourceId("http://example.com/a/plist.m3u?foo=1&bar=2"),
         )
     }
+
+    @Test
+    fun `panel binding key is stable per id and mac and credential fingerprint detects changes`() {
+        val key1 = RoyalUrlClassifier.computePanelBindingKey("42", "http://iptv.example.com:8080/get.php?username=a&password=1", "02:AA:BB:CC:DD:EE")
+        val key2 = RoyalUrlClassifier.computePanelBindingKey("42", "http://iptv.example.com:8080/get.php?username=a&password=2", "02:aa:bb:cc:dd:ee")
+        assertEquals(key1, key2)
+
+        val t1 = RoyalUrlClassifier.classify(
+            RoyalUrlEntry("42", "Main", "http://iptv.example.com:8080/get.php?username=a&password=1"),
+            fallbackMac = "02:AA:BB:CC:DD:EE",
+        )
+        val t2 = RoyalUrlClassifier.classify(
+            RoyalUrlEntry("42", "Main", "http://iptv.example.com:8080/get.php?username=a&password=2"),
+            fallbackMac = "02:AA:BB:CC:DD:EE",
+        )
+        assertEquals(
+            RoyalUrlClassifier.computeCredentialFingerprint(t1),
+            RoyalUrlClassifier.computeCredentialFingerprint(t1),
+        )
+        assert(
+            RoyalUrlClassifier.computeCredentialFingerprint(t1) !=
+                RoyalUrlClassifier.computeCredentialFingerprint(t2),
+        )
+    }
 }

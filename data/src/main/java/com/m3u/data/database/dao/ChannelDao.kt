@@ -155,6 +155,9 @@ interface ChannelDao {
     )
     suspend fun deleteOrphanedMetadata(playlistUrl: String): Int
 
+    @Query("SELECT EXISTS(SELECT 1 FROM extension_channel_metadata_overlays WHERE playlist_url = :playlistUrl LIMIT 1)")
+    suspend fun hasMetadataOverlays(playlistUrl: String): Boolean
+
     @Transaction
     suspend fun synchronizeMetadataBases(channels: List<Channel>) {
         val bases = channels
@@ -174,9 +177,15 @@ interface ChannelDao {
             .toTypedArray()
         if (bases.isEmpty()) return
         upsertMetadataBases(*bases)
-        bases.forEach { base ->
-            recomputeEffectiveMetadata(base.playlistUrl, base.channelReference)
-        }
+        bases
+            .groupBy(ChannelMetadataBase::playlistUrl)
+            .forEach { (playlistUrl, playlistBases) ->
+                if (hasMetadataOverlays(playlistUrl)) {
+                    playlistBases.forEach { base ->
+                        recomputeEffectiveMetadata(base.playlistUrl, base.channelReference)
+                    }
+                }
+            }
     }
 
     @Query(

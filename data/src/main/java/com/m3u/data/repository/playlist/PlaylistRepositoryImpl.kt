@@ -93,8 +93,8 @@ import java.util.UUID
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 
-private const val BUFFER_M3U_CAPACITY = 750
-private const val BUFFER_XTREAM_CAPACITY = 750
+private const val BUFFER_M3U_CAPACITY = 2500
+private const val BUFFER_XTREAM_CAPACITY = 2500
 private const val MAX_STAGED_CHANNELS = 200_000
 private const val MAX_STAGED_CHANNEL_BYTES = 256L * 1024L * 1024L
 private const val MAX_STAGED_CHANNEL_RECORD_BYTES = 1024 * 1024
@@ -243,10 +243,8 @@ internal class PlaylistRepositoryImpl @Inject constructor(
             val playlistStrategy = settings[PreferencesKeys.PLAYLIST_STRATEGY]
             val commitDatabase: suspend () -> Unit = {
                 onPhase("Saving")
-                var favOrHiddenRelationIds: Set<String> = emptySet()
-                var favOrHiddenUrls: Set<String> = emptySet()
                 database.withTransaction {
-                    favOrHiddenRelationIds = when (playlistStrategy) {
+                    val favOrHiddenRelationIds = when (playlistStrategy) {
                         PlaylistStrategy.ALL -> emptySet()
                         PlaylistStrategy.KEEP ->
                             channelDao
@@ -254,7 +252,7 @@ internal class PlaylistRepositoryImpl @Inject constructor(
                                 .toHashSet()
                         else -> emptySet()
                     }
-                    favOrHiddenUrls = when (playlistStrategy) {
+                    val favOrHiddenUrls = when (playlistStrategy) {
                         PlaylistStrategy.ALL -> emptySet()
                         PlaylistStrategy.KEEP ->
                             channelDao
@@ -274,34 +272,30 @@ internal class PlaylistRepositoryImpl @Inject constructor(
                     ) ?: Playlist(title, internalUrl, source = DataSource.M3U)
                     deleteChannelsForImport(internalUrl, playlistStrategy)
                     playlistDao.insertOrReplace(playlist)
-                }
-                var savedCount = 0
-                staging.forEachBatch(BUFFER_M3U_CAPACITY) { staged ->
-                    currentCoroutineContext().ensureActive()
-                    val channelsToInsert = staged
-                        .asSequence()
-                        .filterNot { record ->
-                            val relationId = record.preservationRelationId
-                            playlistStrategy == PlaylistStrategy.KEEP &&
-                                (
-                                    if (relationId == null) {
-                                        record.channel.url in favOrHiddenUrls
-                                    } else {
-                                        relationId in favOrHiddenRelationIds
-                                    }
-                                )
-                        }
-                        .map(StagedChannel::channel)
-                        .toList()
-                    if (channelsToInsert.isNotEmpty()) {
-                        database.withTransaction {
+                    var savedCount = 0
+                    staging.forEachBatch(BUFFER_M3U_CAPACITY) { staged ->
+                        currentCoroutineContext().ensureActive()
+                        val channelsToInsert = staged
+                            .asSequence()
+                            .filterNot { record ->
+                                val relationId = record.preservationRelationId
+                                playlistStrategy == PlaylistStrategy.KEEP &&
+                                    (
+                                        if (relationId == null) {
+                                            record.channel.url in favOrHiddenUrls
+                                        } else {
+                                            relationId in favOrHiddenRelationIds
+                                        }
+                                    )
+                            }
+                            .map(StagedChannel::channel)
+                            .toList()
+                        if (channelsToInsert.isNotEmpty()) {
                             channelDao.insertOrReplaceAll(*channelsToInsert.toTypedArray())
+                            savedCount += channelsToInsert.size
+                            callback(savedCount)
                         }
-                        savedCount += channelsToInsert.size
-                        callback(savedCount)
                     }
-                }
-                database.withTransaction {
                     channelDao.deleteOrphanedMetadata(internalUrl)
                 }
             }
@@ -434,9 +428,9 @@ internal class PlaylistRepositoryImpl @Inject constructor(
                     )
                     try {
                         onPhase("Saving $phaseName")
-                        var preservedRelationIds: Set<String> = emptySet()
+                        var savedInPhase = 0
                         database.withTransaction {
-                            preservedRelationIds = when (playlistStrategy) {
+                            val preservedRelationIds = when (playlistStrategy) {
                                 PlaylistStrategy.ALL -> emptySet()
                                 PlaylistStrategy.KEEP ->
                                     channelDao
@@ -447,28 +441,23 @@ internal class PlaylistRepositoryImpl @Inject constructor(
                             val playlist = currentXtreamPlaylist(title, playlistUrl)
                             deleteChannelsForImport(playlist.url, playlistStrategy)
                             playlistDao.insertOrReplace(playlist)
-                        }
-                        var savedInPhase = 0
-                        staging.forEachBatch(BUFFER_XTREAM_CAPACITY) { staged ->
-                            currentCoroutineContext().ensureActive()
-                            val channelsToInsert = staged
-                                .asSequence()
-                                .filterNot { record ->
-                                    playlistStrategy == PlaylistStrategy.KEEP &&
-                                        record.preservationRelationId != null &&
-                                        record.preservationRelationId in preservedRelationIds
-                                }
-                                .map(StagedChannel::channel)
-                                .toList()
-                            if (channelsToInsert.isNotEmpty()) {
-                                database.withTransaction {
+                            staging.forEachBatch(BUFFER_XTREAM_CAPACITY) { staged ->
+                                currentCoroutineContext().ensureActive()
+                                val channelsToInsert = staged
+                                    .asSequence()
+                                    .filterNot { record ->
+                                        playlistStrategy == PlaylistStrategy.KEEP &&
+                                            record.preservationRelationId != null &&
+                                            record.preservationRelationId in preservedRelationIds
+                                    }
+                                    .map(StagedChannel::channel)
+                                    .toList()
+                                if (channelsToInsert.isNotEmpty()) {
                                     channelDao.insertOrReplaceAll(*channelsToInsert.toTypedArray())
+                                    savedInPhase += channelsToInsert.size
+                                    callback(phaseBaseCount + savedInPhase)
                                 }
-                                savedInPhase += channelsToInsert.size
-                                callback(phaseBaseCount + savedInPhase)
                             }
-                        }
-                        database.withTransaction {
                             channelDao.deleteOrphanedMetadata(playlistUrl)
                         }
                         cumulativeCount = phaseBaseCount + savedInPhase

@@ -135,6 +135,8 @@ data class RoyalChangePlaylistUiState(
     val localPlaylists: List<Playlist> = emptyList(),
     val stalkerState: StalkerPortalSessionState = StalkerPortalSessionState.Inactive,
     val isBusy: Boolean = false,
+    val syncPhase: String = "",
+    val syncedChannelCount: Int = 0,
     val noticeTitle: String = "",
     val noticeBody: String = "",
     val errorMessage: String? = null,

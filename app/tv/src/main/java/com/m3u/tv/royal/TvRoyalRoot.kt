@@ -42,7 +42,7 @@ fun TvRoyalRoot(
     skipSplash: Boolean,
 ) {
     val context = LocalContext.current
-    var enteredHome by remember { mutableStateOf(false) }
+    var enteredHome by remember(skipSplash) { mutableStateOf(skipSplash) }
     var destination by remember { mutableStateOf(TvRoyalDestination.HOME) }
     var activeStalkerConfig by remember { mutableStateOf<StalkerPortalConfig?>(null) }
 

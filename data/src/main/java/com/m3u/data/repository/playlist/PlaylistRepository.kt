@@ -24,10 +24,14 @@ interface PlaylistRepository {
     fun observePlaylistWithChannels(url: String): Flow<PlaylistWithChannels?>
     suspend fun getPlaylistWithChannels(url: String): PlaylistWithChannels?
 
+    suspend fun getChannelCount(playlistUrl: String): Int =
+        getPlaylistWithChannels(playlistUrl)?.channels?.size ?: 0
+
     suspend fun m3uOrThrow(
         title: String,
         url: String,
-        callback: (count: Int) -> Unit = {}
+        onPhase: (phase: String) -> Unit = {},
+        callback: (count: Int) -> Unit = {},
     )
 
     suspend fun xtreamOrThrow(
@@ -36,7 +40,8 @@ interface PlaylistRepository {
         username: String,
         password: String,
         type: String?,
-        callback: (count: Int) -> Unit = {}
+        onPhase: (phase: String) -> Unit = {},
+        callback: (count: Int) -> Unit = {},
     )
 
     suspend fun insertEpgAsPlaylist(title: String, epg: String)

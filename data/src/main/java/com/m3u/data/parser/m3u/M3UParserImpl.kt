@@ -11,5 +11,5 @@ internal class M3UParserImpl @Inject constructor() : M3UParser {
     override fun parse(input: InputStream) = M3UPlaylistParser
         .parse(input)
         .asFlow()
-        .flowOn(Dispatchers.Default)
+        .flowOn(Dispatchers.IO)
 }

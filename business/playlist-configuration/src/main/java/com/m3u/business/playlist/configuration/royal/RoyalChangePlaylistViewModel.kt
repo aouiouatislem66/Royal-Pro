@@ -297,7 +297,7 @@ class RoyalChangePlaylistViewModel @Inject constructor(
                 handleSyncResult(
                     syncCoordinator.syncAndPrepareTarget(
                         target = target,
-                        forceRefresh = true,
+                        forceRefresh = false,
                         macAddress = fallbackMac,
                         origin = RoyalPlaylistOrigin.LOCAL,
                         onChannelCount = { count ->

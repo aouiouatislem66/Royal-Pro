@@ -13,14 +13,13 @@ import com.m3u.data.parser.xtream.XtreamInput
 import com.m3u.data.repository.playlist.PlaylistRepository
 import java.io.IOException
 import java.net.URI
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import timber.log.Timber
@@ -47,6 +46,7 @@ class RoyalPlaylistSyncCoordinator @Inject constructor(
     @ProviderOkhttpClient okHttpClient: OkHttpClient,
 ) {
     private val timber = Timber.tag("RoyalSyncCoordinator")
+    private val inFlightImports = ConcurrentHashMap.newKeySet<String>()
     private val validationClient: OkHttpClient = okHttpClient.newBuilder()
         .connectTimeout(VALIDATION_TIMEOUT_SECONDS, TimeUnit.SECONDS)
         .readTimeout(VALIDATION_TIMEOUT_SECONDS, TimeUnit.SECONDS)
@@ -67,6 +67,12 @@ class RoyalPlaylistSyncCoordinator @Inject constructor(
     ): RoyalSyncResult = withContext(Dispatchers.IO) {
         val startedAtMs = System.currentTimeMillis()
         val nowSeconds = startedAtMs / 1_000L
+        val fingerprint = RoyalUrlClassifier.computeCredentialFingerprint(target)
+        if (!inFlightImports.add(fingerprint)) {
+            logStartup("sync_skip_duplicate type=${target::class.java.simpleName} fingerprint=$fingerprint")
+            runCatching { onPlaylistLoaded(false) }
+            return@withContext RoyalSyncResult.Failed("Playlist import already in progress.")
+        }
         var callbackSuccess = false
         var callbackInvoked = false
         logStartup(
@@ -74,10 +80,8 @@ class RoyalPlaylistSyncCoordinator @Inject constructor(
                 "forceRefresh=$forceRefresh panelId=${panelEntryId.orEmpty()}",
         )
         try {
-            val result = withTimeout(IMPORT_TIMEOUT_MILLIS) {
-                val autoRefreshEnabled = preferencesStore.readSettingsState().autoRefreshPlaylist
-                val fingerprint = RoyalUrlClassifier.computeCredentialFingerprint(target)
-                when (target) {
+            val autoRefreshEnabled = preferencesStore.readSettingsState().autoRefreshPlaylist
+            val result = when (target) {
                     is RoyalPlaylistTarget.Stalker -> {
                         onPhase("Validating")
                         val bindingKey = RoyalUrlClassifier.computePanelBindingKey(
@@ -331,7 +335,6 @@ class RoyalPlaylistSyncCoordinator @Inject constructor(
                         RoyalSyncResult.Failed("Invalid playlist URL.")
                     }
                 }
-            }
             callbackSuccess = result !is RoyalSyncResult.Failed
             val fromCache = when (result) {
                 is RoyalSyncResult.RoutedToHome -> result.fromCache
@@ -344,15 +347,6 @@ class RoyalPlaylistSyncCoordinator @Inject constructor(
                     "type=${target::class.java.simpleName} result=${result::class.java.simpleName}",
             )
             result
-        } catch (timeout: TimeoutCancellationException) {
-            val elapsedMs = System.currentTimeMillis() - startedAtMs
-            val message = "Playlist import timed out. Please check your connection and try again."
-            timber.w(timeout, "Timed out syncing target %s after %dms", target::class.java.simpleName, elapsedMs)
-            logStartup(
-                "sync_done elapsedMs=$elapsedMs success=false fromCache=false " +
-                    "type=${target::class.java.simpleName} error=timeout",
-            )
-            RoyalSyncResult.Failed(message)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Throwable) {
@@ -365,6 +359,7 @@ class RoyalPlaylistSyncCoordinator @Inject constructor(
             )
             RoyalSyncResult.Failed(message)
         } finally {
+            inFlightImports.remove(fingerprint)
             if (!callbackInvoked) {
                 callbackInvoked = true
                 runCatching { onPlaylistLoaded(callbackSuccess) }
@@ -500,7 +495,6 @@ class RoyalPlaylistSyncCoordinator @Inject constructor(
     private companion object {
         const val LOG_TAG = "RoyalStartup"
         const val VALIDATION_TIMEOUT_SECONDS = 15L
-        const val IMPORT_TIMEOUT_MILLIS = 180_000L
         const val STALKER_USER_AGENT =
             "Mozilla/5.0 (QtEmbedded; U; Linux; C) AppleWebKit/533.3 (KHTML, like Gecko) MAG200 stbapp ver: 2 rev: 250 Safari/533.3"
     }

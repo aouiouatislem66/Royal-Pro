@@ -24,6 +24,9 @@ class RoyalDeviceDetector @Inject constructor(
     fun detectFormFactor(): RoyalDeviceFormFactor = runCatching {
         if (isAmazonFireDevice()) return RoyalDeviceFormFactor.AMAZON_TV
         if (isTelevisionDevice()) return RoyalDeviceFormFactor.TV
+        if (context.resources.configuration.smallestScreenWidthDp >= 600) {
+            return RoyalDeviceFormFactor.TABLET
+        }
         RoyalDeviceFormFactor.MOBILE
     }.getOrDefault(RoyalDeviceFormFactor.MOBILE)
 

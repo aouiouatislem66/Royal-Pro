@@ -44,6 +44,7 @@ import com.m3u.core.foundation.R as RoyalFoundationR
 import com.m3u.core.foundation.royal.ui.LocalRoyalDeviceUiProfile
 import com.m3u.core.foundation.royal.ui.RequestInitialTvFocus
 import com.m3u.core.foundation.royal.ui.RoyalCrownLogo
+import com.m3u.core.foundation.royal.ui.RoyalFocusZoomLevel
 import com.m3u.core.foundation.royal.ui.RoyalFonts
 import com.m3u.core.foundation.royal.ui.RoyalGifLoader
 import com.m3u.core.foundation.royal.ui.RoyalGoldColors
@@ -312,6 +313,7 @@ private fun MobileHomeLargeTile(
         onClick = onClick,
         focusable = uiProfile.dpadFocusEnabled,
         focusRequester = focusRequester,
+        focusZoomLevel = RoyalFocusZoomLevel.SMALL,
         semanticsLabel = label,
         modifier = modifier,
     ) { _, _ ->
@@ -354,6 +356,7 @@ private fun MobileHomeMediumTile(
         drawableRes = RoyalFoundationR.drawable.home_item_bg_gold,
         onClick = onClick,
         focusable = uiProfile.dpadFocusEnabled,
+        focusZoomLevel = RoyalFocusZoomLevel.SMALL,
         semanticsLabel = label,
         modifier = modifier,
     ) { _, _ ->
@@ -405,6 +408,7 @@ private fun MobileHomeBannerTile(
         drawableRes = RoyalFoundationR.drawable.home_item_bg_gold,
         onClick = onClick,
         focusable = uiProfile.dpadFocusEnabled,
+        focusZoomLevel = RoyalFocusZoomLevel.SMALL,
         semanticsLabel = title,
         contentAlignment = Alignment.TopStart,
         modifier = modifier,
@@ -482,6 +486,7 @@ private fun MobileHomeSmallIconTile(
         drawableRes = RoyalFoundationR.drawable.home_small_item_bg_gold,
         onClick = onClick,
         focusable = uiProfile.dpadFocusEnabled,
+        focusZoomLevel = RoyalFocusZoomLevel.XSMALL,
         semanticsLabel = label,
         modifier = modifier,
     ) { _, _ ->

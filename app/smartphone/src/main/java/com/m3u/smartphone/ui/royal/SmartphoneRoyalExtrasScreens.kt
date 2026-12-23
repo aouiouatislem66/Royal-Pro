@@ -51,6 +51,7 @@ import com.m3u.core.foundation.R as RoyalFoundationR
 import com.m3u.core.foundation.royal.ui.LocalRoyalDeviceUiProfile
 import com.m3u.core.foundation.royal.ui.RequestInitialTvFocus
 import com.m3u.core.foundation.royal.ui.RoyalCrownLogo
+import com.m3u.core.foundation.royal.ui.RoyalFocusZoomLevel
 import com.m3u.core.foundation.royal.ui.RoyalFonts
 import com.m3u.core.foundation.royal.ui.RoyalGoldColors
 import com.m3u.core.foundation.royal.ui.RoyalSplashBackdrop
@@ -232,6 +233,7 @@ private fun MobileSearchSection(
                     },
                     onClick = { onSelect(item) },
                     focusable = uiProfile.dpadFocusEnabled,
+                    focusZoomLevel = RoyalFocusZoomLevel.SMALL,
                     semanticsLabel = item.title,
                     contentAlignment = Alignment.CenterStart,
                     modifier = Modifier

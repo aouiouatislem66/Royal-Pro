@@ -51,6 +51,7 @@ import com.m3u.business.playlist.configuration.royal.RoyalSettingsUiState
 import com.m3u.core.foundation.R as RoyalFoundationR
 import com.m3u.core.foundation.royal.ui.LocalRoyalDeviceUiProfile
 import com.m3u.core.foundation.royal.ui.RequestInitialTvFocus
+import com.m3u.core.foundation.royal.ui.RoyalFocusZoomLevel
 import com.m3u.core.foundation.royal.ui.RoyalFonts
 import com.m3u.core.foundation.royal.ui.RoyalGoldColors
 import com.m3u.core.foundation.royal.ui.RoyalSplashBackdrop
@@ -220,6 +221,7 @@ fun SmartphoneRoyalSettingsScreen(
                         drawableRes = RoyalFoundationR.drawable.circle_bg,
                         onClick = onBack,
                         focusable = uiProfile.dpadFocusEnabled,
+                        focusZoomLevel = RoyalFocusZoomLevel.XSMALL,
                         semanticsLabel = stringResource(string.feat_royal_live_back),
                         modifier = Modifier
                             .size(uiProfile.iconButtonSize)
@@ -235,7 +237,7 @@ fun SmartphoneRoyalSettingsScreen(
                         text = stringResource(string.feat_royal_settings_title),
                         color = RoyalGoldColors.White,
                         fontFamily = RoyalFonts.Light,
-                        fontSize = uiProfile.titleTextSize,
+                        fontSize = uiProfile.typography.large,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.align(Alignment.Center),
                     )
@@ -257,6 +259,7 @@ fun SmartphoneRoyalSettingsScreen(
                             onClick = item.onClick,
                             focusable = uiProfile.dpadFocusEnabled,
                             focusRequester = if (index == 0) firstTileFocus else null,
+                            focusZoomLevel = RoyalFocusZoomLevel.XSMALL,
                             semanticsLabel = item.title,
                             contentAlignment = Alignment.CenterStart,
                             modifier = Modifier

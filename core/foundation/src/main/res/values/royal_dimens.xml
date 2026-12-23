@@ -40,10 +40,17 @@
 
     <dimen name="txt_button_font">@dimen/_7sdp</dimen>
     <dimen name="txt_live_item_font">@dimen/_7sdp</dimen>
-    <dimen name="txt_live_epg_font">@dimen/_7sdp</dimen>
+    <dimen name="txt_live_epg_font">@dimen/_10sdp</dimen>
     <dimen name="txt_small_font">@dimen/_9sdp</dimen>
     <dimen name="txt_live_home_font">@dimen/_9sdp</dimen>
     <dimen name="txt_middle_font">@dimen/_11sdp</dimen>
     <dimen name="txt_header_font">@dimen/_13sdp</dimen>
     <dimen name="txt_large_font">@dimen/_15sdp</dimen>
+
+    <dimen name="royal_vod_card_width">@dimen/_70sdp</dimen>
+    <dimen name="royal_vod_card_height">@dimen/_110sdp</dimen>
+    <dimen name="royal_vod_card_image_height">@dimen/_90sdp</dimen>
+    <dimen name="royal_season_card_width">@dimen/_60sdp</dimen>
+    <dimen name="royal_season_card_height">@dimen/_100sdp</dimen>
+    <dimen name="royal_season_card_image_height">@dimen/_80sdp</dimen>
 </resources>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <fraction name="royal_focus_zoom_xsmall">106%</fraction>
+    <fraction name="royal_focus_zoom_small">110%</fraction>
+    <fraction name="royal_focus_zoom_medium">114%</fraction>
+    <fraction name="royal_focus_zoom_large">118%</fraction>
+</resources>

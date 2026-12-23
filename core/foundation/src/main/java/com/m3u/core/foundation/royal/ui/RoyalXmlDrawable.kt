@@ -3,6 +3,7 @@ package com.m3u.core.foundation.royal.ui
 import android.R as AndroidR
 import androidx.annotation.DrawableRes
 import androidx.appcompat.content.res.AppCompatResources
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -21,6 +22,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
@@ -34,6 +36,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected as semanticsSelected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.zIndex
 import kotlin.math.roundToInt
 
 /**
@@ -88,6 +91,7 @@ fun RoyalXmlSurface(
     selected: Boolean = false,
     focusable: Boolean = onClick != null,
     focusRequester: FocusRequester? = null,
+    focusZoomLevel: RoyalFocusZoomLevel = RoyalFocusZoomLevel.NONE,
     treatPrimaryAsFocusedWhenUnfocused: Boolean = false,
     semanticsLabel: String? = null,
     contentAlignment: Alignment = Alignment.Center,
@@ -100,6 +104,22 @@ fun RoyalXmlSurface(
     var focused by remember { mutableStateOf(false) }
 
     val effectiveFocused = focused || (treatPrimaryAsFocusedWhenUnfocused && (pressed || selected))
+    val uiProfile = LocalRoyalDeviceUiProfile.current
+    val targetZoom = uiProfile.focusZoom.factorFor(focusZoomLevel, focused)
+    val zoomScale by animateFloatAsState(
+        targetValue = targetZoom,
+        label = "royal_focus_zoom",
+    )
+    val zoomModifier = if (focusZoomLevel != RoyalFocusZoomLevel.NONE && uiProfile.focusZoom.enabled) {
+        Modifier
+            .zIndex(if (focused && targetZoom > 1.0f) 1f else 0f)
+            .graphicsLayer {
+                scaleX = zoomScale
+                scaleY = zoomScale
+            }
+    } else {
+        Modifier
+    }
 
     val interactiveModifier = if (onClick != null && enabled) {
         Modifier
@@ -147,6 +167,7 @@ fun RoyalXmlSurface(
     Box(
         contentAlignment = contentAlignment,
         modifier = modifier
+            .then(zoomModifier)
             .then(interactiveModifier)
             .royalXmlBackground(
                 drawableRes = drawableRes,

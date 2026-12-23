@@ -60,6 +60,7 @@ import com.m3u.core.foundation.royal.StalkerPortalSessionState
 import com.m3u.core.foundation.royal.ui.LocalRoyalDeviceUiProfile
 import com.m3u.core.foundation.royal.ui.RequestInitialTvFocus
 import com.m3u.core.foundation.royal.ui.RoyalCrownLogo
+import com.m3u.core.foundation.royal.ui.RoyalFocusZoomLevel
 import com.m3u.core.foundation.royal.ui.RoyalFonts
 import com.m3u.core.foundation.royal.ui.RoyalGifLoader
 import com.m3u.core.foundation.royal.ui.RoyalGoldColors
@@ -203,6 +204,7 @@ fun SmartphoneChangePlaylistScreen(
                                 selected = isSelected,
                                 focusable = uiProfile.dpadFocusEnabled,
                                 focusRequester = if (index == 0) firstPortalFocus else null,
+                                focusZoomLevel = RoyalFocusZoomLevel.XSMALL,
                                 semanticsLabel = entry.name.ifBlank { typeLabel },
                                 contentAlignment = Alignment.Center,
                                 modifier = Modifier
@@ -271,6 +273,7 @@ fun SmartphoneChangePlaylistScreen(
                                 onClick = { showAddDialog = true },
                                 enabled = !state.isBusy,
                                 focusable = uiProfile.dpadFocusEnabled,
+                                focusZoomLevel = RoyalFocusZoomLevel.XSMALL,
                                 semanticsLabel = stringResource(string.feat_splash_action_add_source),
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -354,6 +357,7 @@ fun SmartphoneChangePlaylistScreen(
                                     onClick = { onOpenLocal(playlist) },
                                     focusable = uiProfile.dpadFocusEnabled,
                                     focusRequester = if (isFirstLocal) firstPortalFocus else null,
+                                    focusZoomLevel = RoyalFocusZoomLevel.XSMALL,
                                     semanticsLabel = playlist.title,
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -404,6 +408,7 @@ fun SmartphoneChangePlaylistScreen(
                             enabled = !state.isBusy,
                             focusable = uiProfile.dpadFocusEnabled,
                             focusRequester = reloadFocus,
+                            focusZoomLevel = RoyalFocusZoomLevel.XSMALL,
                             semanticsLabel = stringResource(string.feat_splash_action_reload),
                         ) { _, _ ->
                             Row(

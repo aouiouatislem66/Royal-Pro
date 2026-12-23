@@ -68,6 +68,7 @@ import com.m3u.core.foundation.R as RoyalFoundationR
 import com.m3u.core.foundation.royal.ui.LocalRoyalDeviceUiProfile
 import com.m3u.core.foundation.royal.ui.RequestInitialTvFocus
 import com.m3u.core.foundation.royal.ui.RoyalCrownLogo
+import com.m3u.core.foundation.royal.ui.RoyalFocusZoomLevel
 import com.m3u.core.foundation.royal.ui.RoyalFonts
 import com.m3u.core.foundation.royal.ui.RoyalGifLoader
 import com.m3u.core.foundation.royal.ui.RoyalGoldColors
@@ -355,8 +356,8 @@ private fun MobileVodBrowseStage(
                         )
                     } else {
                         LazyVerticalGrid(
-                            columns = GridCells.Adaptive(minSize = if (uiProfile.isTv) 136.dp else 112.dp),
-                            contentPadding = PaddingValues(if (uiProfile.isTv) 10.dp else 8.dp),
+                            columns = GridCells.Adaptive(minSize = uiProfile.cards.vodWidth),
+                            contentPadding = PaddingValues(if (uiProfile.isTv) 12.dp else 8.dp),
                             horizontalArrangement = Arrangement.spacedBy(uiProfile.itemSpacing),
                             verticalArrangement = Arrangement.spacedBy(uiProfile.itemSpacing),
                             modifier = Modifier.fillMaxSize(),
@@ -371,18 +372,19 @@ private fun MobileVodBrowseStage(
                                     },
                                     onClick = { onOpenInfo(item) },
                                     focusable = uiProfile.dpadFocusEnabled,
+                                    focusZoomLevel = RoyalFocusZoomLevel.MEDIUM,
                                     semanticsLabel = item.title,
                                     contentAlignment = Alignment.TopStart,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(if (uiProfile.isTv) 204.dp else 172.dp)
+                                        .height(uiProfile.cards.vodHeight)
                                         .onFocusChanged { cardFocused = it.isFocused },
                                 ) { _, _ ->
                                     Column(modifier = Modifier.fillMaxSize()) {
                                         Box(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .weight(1f)
+                                                .height(uiProfile.cards.vodImageHeight)
                                                 .background(RoyalGoldColors.Black),
                                         ) {
                                             if (!item.cover.isNullOrBlank()) {
@@ -416,7 +418,7 @@ private fun MobileVodBrowseStage(
                                             contentAlignment = Alignment.CenterStart,
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .height(32.dp)
+                                                .weight(1f)
                                                 .royalXmlBackground(RoyalFoundationR.drawable.item_vod_bottom_gold)
                                                 .padding(horizontal = 5.dp),
                                         ) {
@@ -424,7 +426,7 @@ private fun MobileVodBrowseStage(
                                                 text = item.title,
                                                 color = RoyalGoldColors.White,
                                                 fontFamily = RoyalFonts.Regular,
-                                                fontSize = 11.sp,
+                                                fontSize = uiProfile.typography.item,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
                                             )
@@ -498,10 +500,20 @@ private fun MobileVodInfoStage(
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
                 modifier = Modifier.fillMaxSize(),
             ) {
+                val posterWidth = if (state.kind == RoyalVodKind.SERIES) {
+                    uiProfile.cards.seasonWidth * 1.25f
+                } else {
+                    uiProfile.cards.vodWidth * 1.25f
+                }
+                val posterHeight = if (state.kind == RoyalVodKind.SERIES) {
+                    uiProfile.cards.seasonHeight * 1.25f
+                } else {
+                    uiProfile.cards.vodHeight * 1.25f
+                }
                 Box(
                     modifier = Modifier
-                        .width(150.dp)
-                        .height(216.dp)
+                        .width(posterWidth)
+                        .height(posterHeight)
                         .royalXmlBackground(RoyalFoundationR.drawable.item_group_bg_gold)
                         .padding(3.dp),
                 ) {
@@ -972,6 +984,7 @@ private fun MobileVodTab(
         onClick = onClick,
         selected = selected,
         focusable = uiProfile.dpadFocusEnabled,
+        focusZoomLevel = RoyalFocusZoomLevel.XSMALL,
         semanticsLabel = label,
     ) { focused, _ ->
         Text(

@@ -44,6 +44,7 @@ import com.m3u.core.foundation.royal.WordModels
 import com.m3u.core.foundation.royal.ui.LocalRoyalDeviceUiProfile
 import com.m3u.core.foundation.royal.ui.RequestInitialTvFocus
 import com.m3u.core.foundation.royal.ui.RoyalCrownLogo
+import com.m3u.core.foundation.royal.ui.RoyalFocusZoomLevel
 import com.m3u.core.foundation.royal.ui.RoyalFonts
 import com.m3u.core.foundation.royal.ui.RoyalGifLoader
 import com.m3u.core.foundation.royal.ui.RoyalGoldColors
@@ -797,6 +798,7 @@ internal fun SmartphoneXmlButton(
     emphasized: Boolean = false,
     enabled: Boolean = true,
     focusRequester: FocusRequester? = null,
+    focusZoomLevel: RoyalFocusZoomLevel = RoyalFocusZoomLevel.XSMALL,
 ) {
     val uiProfile = LocalRoyalDeviceUiProfile.current
     RoyalXmlSurface(
@@ -806,6 +808,7 @@ internal fun SmartphoneXmlButton(
         selected = emphasized,
         focusable = uiProfile.dpadFocusEnabled,
         focusRequester = focusRequester,
+        focusZoomLevel = focusZoomLevel,
         treatPrimaryAsFocusedWhenUnfocused = drawableRes == RoyalFoundationR.drawable.btn_play_bg_gold,
         semanticsLabel = label,
         modifier = modifier.heightIn(min = uiProfile.buttonMinHeight),
@@ -814,7 +817,7 @@ internal fun SmartphoneXmlButton(
             text = label,
             color = if (enabled) RoyalGoldColors.White else RoyalGoldColors.Gray,
             fontFamily = RoyalFonts.Regular,
-            fontSize = uiProfile.bodyTextSize,
+            fontSize = uiProfile.typography.small,
             fontWeight = if (focused || emphasized) FontWeight.Bold else FontWeight.Normal,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

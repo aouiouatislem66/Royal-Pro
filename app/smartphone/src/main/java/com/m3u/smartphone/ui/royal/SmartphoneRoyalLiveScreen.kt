@@ -59,6 +59,7 @@ import com.m3u.core.foundation.R as RoyalFoundationR
 import com.m3u.core.foundation.royal.ui.LocalRoyalDeviceUiProfile
 import com.m3u.core.foundation.royal.ui.RequestInitialTvFocus
 import com.m3u.core.foundation.royal.ui.RoyalCrownLogo
+import com.m3u.core.foundation.royal.ui.RoyalFocusZoomLevel
 import com.m3u.core.foundation.royal.ui.RoyalFonts
 import com.m3u.core.foundation.royal.ui.RoyalGoldColors
 import com.m3u.core.foundation.royal.ui.RoyalSplashBackdrop
@@ -387,7 +388,7 @@ fun SmartphoneRoyalLiveScreen(
                                     text = state.selectedChannel?.title ?: state.playlistTitle,
                                     color = RoyalGoldColors.White,
                                     fontFamily = RoyalFonts.Regular,
-                                    fontSize = 14.sp,
+                                    fontSize = uiProfile.typography.middle,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
@@ -399,7 +400,7 @@ fun SmartphoneRoyalLiveScreen(
                                         text = "${formatMobileEpgTime(programme.start)} - ${formatMobileEpgTime(programme.end)}  ${programme.title}",
                                         color = RoyalGoldColors.Yellow,
                                         fontFamily = RoyalFonts.Regular,
-                                        fontSize = 11.sp,
+                                        fontSize = uiProfile.typography.epg,
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,
                                     )
@@ -408,7 +409,7 @@ fun SmartphoneRoyalLiveScreen(
                                         text = stringResource(string.feat_royal_live_no_epg),
                                         color = RoyalGoldColors.Gray,
                                         fontFamily = RoyalFonts.Regular,
-                                        fontSize = 11.sp,
+                                        fontSize = uiProfile.typography.epg,
                                     )
                                 }
                             }
@@ -654,6 +655,7 @@ private fun MobileExoIconButton(
         onClick = onClick,
         focusable = uiProfile.dpadFocusEnabled,
         focusRequester = focusRequester,
+        focusZoomLevel = RoyalFocusZoomLevel.XSMALL,
         semanticsLabel = contentDescription,
         modifier = Modifier.size(if (uiProfile.isTv) 44.dp else 38.dp),
     ) { _, _ ->
@@ -677,6 +679,7 @@ private fun MobileLiveTopTab(
         onClick = onClick,
         selected = selected,
         focusable = uiProfile.dpadFocusEnabled,
+        focusZoomLevel = RoyalFocusZoomLevel.XSMALL,
         semanticsLabel = label,
     ) { focused, _ ->
         Text(
@@ -842,13 +845,14 @@ private fun MobileLiveSmallButton(
         drawableRes = RoyalFoundationR.drawable.btn_fav_bg_gold,
         onClick = onClick,
         focusable = uiProfile.dpadFocusEnabled,
+        focusZoomLevel = RoyalFocusZoomLevel.XSMALL,
         semanticsLabel = label,
     ) { focused, _ ->
         Text(
             text = label,
             color = RoyalGoldColors.White,
             fontFamily = RoyalFonts.Regular,
-            fontSize = uiProfile.captionTextSize,
+            fontSize = uiProfile.typography.button,
             fontWeight = if (focused) FontWeight.Bold else FontWeight.Normal,
             maxLines = 1,
             modifier = Modifier.padding(

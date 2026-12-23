@@ -1,6 +1,7 @@
 package com.m3u.data.repository.tv
 
 import android.content.Context
+import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.net.nsd.NsdServiceInfo
 import android.provider.Settings
@@ -41,7 +42,8 @@ class TvRepositoryImpl @Inject constructor(
     private val isTelevision: Boolean
         get() {
             val mode = context.resources.configuration.uiMode and Configuration.UI_MODE_TYPE_MASK
-            return mode == Configuration.UI_MODE_TYPE_TELEVISION || context.packageName == "com.m3u.tv"
+            return mode == Configuration.UI_MODE_TYPE_TELEVISION ||
+                context.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)
         }
 
     private val _broadcastCodeOnTv = MutableStateFlow<Int?>(null)

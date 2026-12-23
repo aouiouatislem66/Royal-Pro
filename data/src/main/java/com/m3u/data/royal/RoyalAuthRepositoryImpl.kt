@@ -186,9 +186,9 @@ internal class RoyalAuthRepositoryImpl @Inject constructor(
 
     private companion object {
         const val LOG_TAG = "RoyalStartup"
-        // 1 initial request + 1 retry per server before switching to fallback server.
-        const val ATTEMPTS_PER_SERVER = 2
-        const val TIMEOUT_SECONDS = 20L
+        // 1 attempt per server before switching to fallback (matches MainActivity.a server switch).
+        const val ATTEMPTS_PER_SERVER = 1
+        const val TIMEOUT_SECONDS = 10L
         val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
     }
 }

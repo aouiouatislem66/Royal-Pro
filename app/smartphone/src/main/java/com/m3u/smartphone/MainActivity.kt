@@ -3,8 +3,10 @@ package com.m3u.smartphone
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Color as AndroidColor
+import android.os.Build
 import android.os.Bundle
 import android.util.Log
+import android.view.WindowManager
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -14,6 +16,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import com.m3u.core.foundation.royal.debug.RoyalCrashReport
 import com.m3u.core.foundation.royal.debug.RoyalDebugCrashStore
 import com.m3u.core.foundation.royal.ui.EXTRA_ROYAL_SHOW_CRASH_GUARD
@@ -37,14 +42,38 @@ class MainActivity : AppCompatActivity() {
     private var skipSplash by mutableStateOf(false)
     private var pendingCrash by mutableStateOf<RoyalCrashReport?>(null)
 
+    private fun applyRoyalFullscreen() {
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            window.attributes = window.attributes.apply {
+                layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+        }
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            hide(WindowInsetsCompat.Type.systemBars())
+        }
+    }
+
     override fun onResume() {
         super.onResume()
         helper.applyConfiguration()
+        applyRoyalFullscreen()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            applyRoyalFullscreen()
+        }
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         helper.applyConfiguration()
+        applyRoyalFullscreen()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -67,8 +96,8 @@ class MainActivity : AppCompatActivity() {
         )
         enforceRoyalLandscape(this)
         val isExplicitChangePlaylistHandoff = intent?.action != Intent.ACTION_MAIN &&
-            savedInstanceState == null &&
-            intent?.getBooleanExtra(EXTRA_ROYAL_SKIP_SPLASH, false) == true
+                savedInstanceState == null &&
+                intent?.getBooleanExtra(EXTRA_ROYAL_SKIP_SPLASH, false) == true
         if (isExplicitChangePlaylistHandoff) {
             intent?.removeExtra(EXTRA_ROYAL_SKIP_SPLASH)
         }
@@ -77,14 +106,15 @@ class MainActivity : AppCompatActivity() {
         Log.d(
             "RoyalStartup",
             "onCreate variant=unified isTv=${startupUiProfile.isTv} " +
-                "density=${startupUiProfile.densityBucket.label} " +
-                "swdp=${startupUiProfile.smallestScreenWidthDp} " +
-                "action=${intent?.action} skipSplash=$skipSplash ts=${System.currentTimeMillis()}",
+                    "density=${startupUiProfile.densityBucket.label} " +
+                    "swdp=${startupUiProfile.smallestScreenWidthDp} " +
+                    "action=${intent?.action} skipSplash=$skipSplash ts=${System.currentTimeMillis()}",
         )
         if (BuildConfig.DEBUG) {
             pendingCrash = RoyalDebugCrashStore.readPendingCrash(this)
         }
         super.onCreate(savedInstanceState)
+        applyRoyalFullscreen()
         setContent {
             val crashReport = if (BuildConfig.DEBUG) pendingCrash else null
             if (crashReport != null) {

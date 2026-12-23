@@ -7,11 +7,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -24,22 +24,23 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.m3u.business.playlist.configuration.royal.RoyalDialogState
-import com.m3u.business.playlist.configuration.royal.RoyalSplashStage
 import com.m3u.business.playlist.configuration.royal.RoyalStartupUiState
 import com.m3u.core.foundation.R as RoyalFoundationR
 import com.m3u.core.foundation.royal.ROYAL_TELEGRAM_URL
-import com.m3u.core.foundation.royal.RoyalDeviceFormFactor
 import com.m3u.core.foundation.royal.WordModels
 import com.m3u.core.foundation.royal.ui.LocalRoyalDeviceUiProfile
 import com.m3u.core.foundation.royal.ui.RequestInitialTvFocus
@@ -52,6 +53,21 @@ import com.m3u.core.foundation.royal.ui.RoyalSplashBackdrop
 import com.m3u.core.foundation.royal.ui.RoyalXmlSurface
 import com.m3u.core.foundation.royal.ui.royalXmlBackground
 import com.m3u.i18n.R.string
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.TextStyle
+
+@Composable
+private fun rememberRoyalSdpScale(): Float {
+    val sw = LocalRoyalDeviceUiProfile.current.smallestScreenWidthDp
+    return remember(sw) {
+        if (sw < 300) {
+            1f
+        } else {
+            val bucketSw = ((sw.coerceAtMost(1080) / 30) * 30).coerceAtLeast(300)
+            bucketSw / 300f
+        }
+    }
+}
 
 @Composable
 fun SmartphoneRoyalSplashScreen(
@@ -69,120 +85,73 @@ fun SmartphoneRoyalSplashScreen(
     onBackPressed: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val uiProfile = LocalRoyalDeviceUiProfile.current
+    val sdpScale = rememberRoyalSdpScale()
+    val density = LocalDensity.current
+    fun sdp(value: Int): Dp = (value * sdpScale).dp
+    val macKeyTextSize = with(density) { sdp(8).toSp() }
+    val macKeyTextStyle = TextStyle(
+        color = RoyalGoldColors.White,
+        fontFamily = RoyalFonts.Regular,
+        fontSize = macKeyTextSize,
+        lineHeight = with(density) { (sdp(8) * 1.15f).toSp() },
+        platformStyle = PlatformTextStyle(includeFontPadding = false),
+    )
 
+    // activity_main.xml: root background = @drawable/winget2 (FillBounds), no safeDrawing padding
     RoyalSplashBackdrop(
         useHomeBackground = false,
-        scrimColor = if (uiProfile.isTv) RoyalGoldColors.Black30.copy(alpha = 0.15f) else RoyalGoldColors.Black30,
+        scrimColor = Color.Transparent,
+        applySafeDrawingInsets = false,
+        contentScale = ContentScale.FillBounds,
         modifier = modifier,
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = uiProfile.screenPaddingH, vertical = uiProfile.screenPaddingV),
-        ) {
-            val deviceLabel = when (state.formFactor) {
-                RoyalDeviceFormFactor.AMAZON_TV -> stringResource(string.feat_splash_device_amazon)
-                RoyalDeviceFormFactor.TV -> stringResource(string.feat_splash_device_tv)
-                RoyalDeviceFormFactor.TABLET -> stringResource(string.feat_splash_device_tablet)
-                RoyalDeviceFormFactor.MOBILE -> stringResource(string.feat_splash_device_mobile)
-            }
-            val densityInfo = state.densityLabel.ifBlank { uiProfile.densityBucket.label }
-            val badgeText = "$deviceLabel · $densityInfo · sw${uiProfile.smallestScreenWidthDp}dp"
-            Text(
-                text = badgeText,
-                color = if (uiProfile.isTv) RoyalGoldColors.White else RoyalGoldColors.Gray,
-                fontFamily = RoyalFonts.Regular,
-                fontSize = uiProfile.captionTextSize,
-                modifier = Modifier.align(Alignment.TopStart),
-            )
-
+        Box(modifier = Modifier.fillMaxSize()) {
             Column(
-                verticalArrangement = Arrangement.spacedBy(if (uiProfile.isTv) 4.dp else 2.dp),
-                horizontalAlignment = Alignment.End,
-                modifier = Modifier.align(Alignment.TopEnd),
+                verticalArrangement = Arrangement.spacedBy(sdp(3)),
+                horizontalAlignment = Alignment.Start,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = sdp(10), end = sdp(15)),
             ) {
                 val macText = if (state.macAddress.isNotBlank()) {
-                    "${state.words.macAddress}: ${state.macAddress}"
+                    "Mac Address: ${state.macAddress}"
                 } else {
-                    "${state.words.macAddress}:"
+                    ""
                 }
                 val keyText = if (state.deviceKey.isNotBlank()) {
-                    "${state.words.deviceKey}: ${state.deviceKey}"
+                    "Device Key: ${state.deviceKey}"
                 } else {
-                    "${state.words.deviceKey}:"
+                    ""
                 }
                 Text(
                     text = macText,
-                    color = RoyalGoldColors.White,
-                    fontFamily = RoyalFonts.Numbers,
-                    fontSize = uiProfile.captionTextSize,
+                    style = macKeyTextStyle,
+                    maxLines = 1,
                 )
                 Text(
                     text = keyText,
-                    color = RoyalGoldColors.Yellow,
-                    fontFamily = RoyalFonts.Numbers,
-                    fontSize = uiProfile.captionTextSize,
+                    style = macKeyTextStyle,
+                    maxLines = 1,
                 )
             }
 
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
                 modifier = Modifier
                     .align(Alignment.Center)
-                    .widthIn(max = if (uiProfile.isTv) 540.dp else 460.dp)
-                    .fillMaxWidth(),
+                    .offset(y = sdp(10)),
             ) {
                 RoyalCrownLogo(
                     useAlternateLogo = false,
-                    modifier = Modifier.size(
-                        width = if (uiProfile.isTv) 240.dp else 180.dp,
-                        height = if (uiProfile.isTv) 144.dp else 104.dp,
-                    ),
+                    modifier = Modifier.size(width = sdp(200), height = sdp(120)),
                 )
-                if (state.isLoaderVisible) {
-                    Spacer(Modifier.height(if (uiProfile.isTv) 20.dp else 14.dp))
-                    RoyalGifLoader(modifier = Modifier.size(if (uiProfile.isTv) 56.dp else 44.dp))
-                    Spacer(Modifier.height(14.dp))
-
-                    // Exact 3dp bar matching activity_main.xml progress feel without Material rounding overrides
-                    val fraction = state.progressPercent.coerceIn(0, 100) / 100f
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth(0.65f)
-                            .height(3.dp)
-                            .background(RoyalGoldColors.HomeItemColor),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxHeight()
-                                .fillMaxWidth(fraction)
-                                .background(RoyalGoldColors.Yellow),
-                        )
-                    }
-                    Spacer(Modifier.height(8.dp))
-                    Row(
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth(0.65f),
-                    ) {
-                        Text(
-                            text = stageLabel(state),
-                            color = RoyalGoldColors.White,
-                            fontFamily = RoyalFonts.Regular,
-                            fontSize = uiProfile.bodyTextSize,
-                        )
-                        Text(
-                            text = stringResource(
-                                string.feat_splash_progress_percent,
-                                state.progressPercent.coerceIn(0, 100),
-                            ),
-                            color = RoyalGoldColors.Yellow,
-                            fontFamily = RoyalFonts.Numbers,
-                            fontSize = uiProfile.bodyTextSize,
-                            fontWeight = FontWeight.Bold,
-                        )
+                Spacer(Modifier.height(sdp(20)))
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier.size(sdp(50)),
+                ) {
+                    if (state.isLoaderVisible) {
+                        RoyalGifLoader(modifier = Modifier.fillMaxSize())
                     }
                 }
             }
@@ -241,22 +210,6 @@ fun SmartphoneRoyalSplashScreen(
             onDismiss = onDismissExitDialog,
         )
     }
-}
-
-@Composable
-private fun stageLabel(state: RoyalStartupUiState): String = when (state.stage) {
-    RoyalSplashStage.IDENTITY -> stringResource(string.feat_splash_stage_identity)
-    RoyalSplashStage.AUTH -> stringResource(string.feat_splash_stage_auth)
-    RoyalSplashStage.SUBSCRIPTION -> stringResource(string.feat_splash_stage_subscription)
-    RoyalSplashStage.SYNC -> {
-        if (state.syncedChannelCount > 0) {
-            stringResource(string.feat_splash_stage_sync_count, state.syncedChannelCount)
-        } else {
-            stringResource(string.feat_splash_stage_sync)
-        }
-    }
-
-    RoyalSplashStage.READY -> stringResource(string.feat_splash_stage_ready)
 }
 
 @Composable
@@ -394,11 +347,6 @@ private fun SmartphoneSubscriptionDialog(
     val primaryFocus = remember { FocusRequester() }
     RequestInitialTvFocus(primaryFocus)
 
-    // Exact Step 5 visibility rules:
-    // - state != -1: hide WhatsApp button, Telegram button, and TV WhatsApp block; keep standard QR visible.
-    // - state == -1 on Mobile: show WhatsApp button, Telegram button, and standard QR.
-    // - state == -1 on TV: hide WhatsApp/Telegram buttons, old QR, scan-code label, and top logo;
-    //   show TV WhatsApp block (ly_tv_whatsapp) and TV QR container (ly_tv_qrs).
     val isExpired = dialog.dialogState == -1
     val isTvMode = dialog.isTvLike || uiProfile.isTv
     val primaryLabel = when {
@@ -476,7 +424,6 @@ private fun SmartphoneSubscriptionDialog(
                         fontSize = uiProfile.captionTextSize,
                     )
 
-                    // ly_tv_whatsapp: visible ONLY when state == -1 on TV
                     if (isExpired && isTvMode) {
                         Column(
                             verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -522,7 +469,6 @@ private fun SmartphoneSubscriptionDialog(
                         )
                     }
 
-                    // WhatsApp & Telegram buttons: visible ONLY when state == -1 on Mobile
                     if (isExpired && !isTvMode) {
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -545,7 +491,6 @@ private fun SmartphoneSubscriptionDialog(
                 }
 
                 if (isExpired && isTvMode) {
-                    // ly_tv_qrs: visible ONLY when state == -1 on TV
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -588,7 +533,6 @@ private fun SmartphoneSubscriptionDialog(
                         }
                     }
                 } else {
-                    // Standard QR + scan-code label + top logo (visible for state != -1 and state == -1 on Mobile)
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(8.dp),

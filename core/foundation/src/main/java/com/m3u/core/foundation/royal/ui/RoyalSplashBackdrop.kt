@@ -22,6 +22,7 @@ fun RoyalSplashBackdrop(
     applyDimScrim: Boolean = false,
     scrimColor: Color = Color.Transparent,
     applySafeDrawingInsets: Boolean = true,
+    contentScale: ContentScale = ContentScale.Crop,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val backgroundRes = if (useHomeBackground) {
@@ -42,7 +43,7 @@ fun RoyalSplashBackdrop(
         Image(
             painter = painterResource(id = backgroundRes),
             contentDescription = null,
-            contentScale = ContentScale.Crop,
+            contentScale = contentScale,
             modifier = Modifier.fillMaxSize(),
         )
         if (resolvedScrim != Color.Transparent) {

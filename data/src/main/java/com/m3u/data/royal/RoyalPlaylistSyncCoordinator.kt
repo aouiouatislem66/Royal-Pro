@@ -19,9 +19,13 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import org.json.JSONObject
 import timber.log.Timber
 
 sealed interface RoyalSyncResult {
@@ -179,6 +183,11 @@ class RoyalPlaylistSyncCoordinator @Inject constructor(
                         val canReuseCache = !forceRefresh &&
                             cachedRoomUrl != null &&
                             (bindingMatchesAndFresh || legacyFresh)
+
+                        // Original O() -> y(): check the account even when the cache is fresh.
+                        if (canReuseCache && !isXtreamAccountUsable(target.basicUrl, target.username, target.password)) {
+                            throw IOException("Xtream account rejected by server.")
+                        }
 
                         val resolvedRoomUrl = if (canReuseCache) {
                             cachedRoomUrl
@@ -373,10 +382,7 @@ class RoyalPlaylistSyncCoordinator @Inject constructor(
     ): RoyalSyncResult = withContext(Dispatchers.IO) {
         val startedAtMs = System.currentTimeMillis()
         var callbackSuccess = false
-        logStartup(
-            "sync_start type=LocalSelection origin=${selection.origin.storageValue} " +
-                "playlistId=${selection.playlistId}",
-        )
+        logStartup("sync_start type=LocalSelection origin=${selection.origin.storageValue}")
         try {
             val savedStalker = stalkerPortalGateway.currentPortal()
             if (savedStalker != null && savedStalker.portalUrl == selection.playlistUrl) {
@@ -395,6 +401,10 @@ class RoyalPlaylistSyncCoordinator @Inject constructor(
             if (matched != null) {
                 val channelCount = playlistRepository.getChannelCount(matched.url)
                 if (channelCount > 0) {
+                    val xtream = XtreamInput.decodeFromPlaylistUrlOrNull(matched.url)
+                    if (xtream != null && !isXtreamAccountUsable(xtream.basicUrl, xtream.username, xtream.password)) {
+                        return@withContext RoyalSyncResult.Failed("Xtream account rejected by server.")
+                    }
                     val elapsedMs = System.currentTimeMillis() - startedAtMs
                     logStartup(
                         "sync_done elapsedMs=$elapsedMs success=true fromCache=true " +
@@ -418,6 +428,51 @@ class RoyalPlaylistSyncCoordinator @Inject constructor(
         } finally {
             runCatching { onPlaylistLoaded(callbackSuccess) }
         }
+    }
+
+    /**
+     * Mirrors the original y() / n$b: any status other than "Active" is rejected, and a failed
+     * request is tried 3 times. Where the original then falls back to M3U (Q), we keep the cache.
+     */
+    private suspend fun isXtreamAccountUsable(
+        basicUrl: String,
+        username: String,
+        password: String,
+    ): Boolean {
+        val startedAtMs = System.currentTimeMillis()
+        val url = basicUrl.toHttpUrlOrNull()
+            ?.newBuilder()
+            ?.addPathSegment("player_api.php")
+            ?.addQueryParameter("username", username)
+            ?.addQueryParameter("password", password)
+            ?.build()
+            ?: return true
+        var outcome = "unverified"
+        var usable = true
+        for (attempt in 1..XTREAM_VERIFY_ATTEMPTS) {
+            currentCoroutineContext().ensureActive()
+            try {
+                validationClient.newCall(Request.Builder().url(url).build()).execute().use { response ->
+                    val userInfo = if (response.isSuccessful) {
+                        JSONObject(response.body.string()).optJSONObject("user_info")
+                    } else {
+                        null
+                    }
+                    if (userInfo != null && !userInfo.isNull("status")) {
+                        usable = userInfo.optString("status").equals("Active", ignoreCase = true)
+                        outcome = if (usable) "ok" else "rejected"
+                    }
+                }
+                break
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (exception: Exception) {
+                // Never log the message: it can contain the URL with the password.
+                outcome = "error_${exception::class.java.simpleName}"
+            }
+        }
+        logStartup("verify_done elapsedMs=${System.currentTimeMillis() - startedAtMs} outcome=$outcome")
+        return usable
     }
 
     private suspend fun validateStalkerPortalOrThrow(
@@ -495,6 +550,7 @@ class RoyalPlaylistSyncCoordinator @Inject constructor(
     private companion object {
         const val LOG_TAG = "RoyalStartup"
         const val VALIDATION_TIMEOUT_SECONDS = 15L
+        const val XTREAM_VERIFY_ATTEMPTS = 3
         const val STALKER_USER_AGENT =
             "Mozilla/5.0 (QtEmbedded; U; Linux; C) AppleWebKit/533.3 (KHTML, like Gecko) MAG200 stbapp ver: 2 rev: 250 Safari/533.3"
     }

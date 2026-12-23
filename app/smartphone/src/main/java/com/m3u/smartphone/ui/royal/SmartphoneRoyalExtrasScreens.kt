@@ -27,8 +27,14 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -42,6 +48,8 @@ import com.m3u.business.channel.royal.RoyalCatchUpUiState
 import com.m3u.business.channel.royal.RoyalSearchUiState
 import com.m3u.business.channel.royal.RoyalSportAndCategoryState
 import com.m3u.core.foundation.R as RoyalFoundationR
+import com.m3u.core.foundation.royal.ui.LocalRoyalDeviceUiProfile
+import com.m3u.core.foundation.royal.ui.RequestInitialTvFocus
 import com.m3u.core.foundation.royal.ui.RoyalCrownLogo
 import com.m3u.core.foundation.royal.ui.RoyalFonts
 import com.m3u.core.foundation.royal.ui.RoyalGoldColors
@@ -64,6 +72,9 @@ fun SmartphoneRoyalSearchScreen(
     onBack: () -> Unit,
 ) {
     BackHandler(enabled = true, onBack = onBack)
+    val uiProfile = LocalRoyalDeviceUiProfile.current
+    val backFocus = remember { FocusRequester() }
+    RequestInitialTvFocus(backFocus)
 
     RoyalSplashBackdrop(
         useHomeBackground = false,
@@ -72,7 +83,7 @@ fun SmartphoneRoyalSearchScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = uiProfile.screenPaddingH, vertical = uiProfile.screenPaddingV),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -82,24 +93,29 @@ fun SmartphoneRoyalSearchScreen(
                 RoyalXmlSurface(
                     drawableRes = RoyalFoundationR.drawable.circle_bg,
                     onClick = onBack,
-                    focusable = false,
+                    focusable = uiProfile.dpadFocusEnabled,
+                    focusRequester = backFocus,
                     semanticsLabel = stringResource(string.feat_royal_live_back),
-                    modifier = Modifier.size(34.dp),
+                    modifier = Modifier.size(uiProfile.iconButtonSize),
                 ) { _, _ ->
                     Image(
                         painter = painterResource(id = RoyalFoundationR.drawable.image_back_icon),
                         contentDescription = stringResource(string.feat_royal_live_back),
-                        modifier = Modifier.size(18.dp),
+                        modifier = Modifier.size(uiProfile.iconSize),
                     )
                 }
 
+                var searchFocused by remember { mutableStateOf(false) }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier
                         .weight(1f)
-                        .height(36.dp)
-                        .royalXmlBackground(RoyalFoundationR.drawable.search_bg_gold)
+                        .height(if (uiProfile.isTv) 44.dp else 36.dp)
+                        .royalXmlBackground(
+                            drawableRes = RoyalFoundationR.drawable.search_bg_gold,
+                            focused = searchFocused,
+                        )
                         .padding(horizontal = 12.dp),
                 ) {
                     BasicTextField(
@@ -108,7 +124,7 @@ fun SmartphoneRoyalSearchScreen(
                         singleLine = true,
                         textStyle = TextStyle(
                             color = RoyalGoldColors.White,
-                            fontSize = 13.sp,
+                            fontSize = uiProfile.bodyTextSize,
                             fontFamily = RoyalFonts.Regular,
                         ),
                         cursorBrush = SolidColor(RoyalGoldColors.Yellow),
@@ -119,18 +135,20 @@ fun SmartphoneRoyalSearchScreen(
                                         text = stringResource(string.feat_royal_search_placeholder),
                                         color = RoyalGoldColors.Gray,
                                         fontFamily = RoyalFonts.Regular,
-                                        fontSize = 13.sp,
+                                        fontSize = uiProfile.bodyTextSize,
                                     )
                                 }
                                 inner()
                             }
                         },
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier
+                            .weight(1f)
+                            .onFocusChanged { searchFocused = it.isFocused },
                     )
                     Image(
                         painter = painterResource(id = RoyalFoundationR.drawable.ic_search),
                         contentDescription = null,
-                        modifier = Modifier.size(15.dp),
+                        modifier = Modifier.size(if (uiProfile.isTv) 18.dp else 15.dp),
                     )
                 }
             }
@@ -194,30 +212,38 @@ private fun MobileSearchSection(
     items: List<Channel>,
     onSelect: (Channel) -> Unit,
 ) {
+    val uiProfile = LocalRoyalDeviceUiProfile.current
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
             text = "$title (${items.size})",
             color = RoyalGoldColors.Gray,
             fontFamily = RoyalFonts.Regular,
-            fontSize = 13.sp,
+            fontSize = uiProfile.bodyTextSize,
             fontWeight = FontWeight.Bold,
         )
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(uiProfile.itemSpacing)) {
             items(items, key = { it.id }) { item ->
+                var focused by remember { mutableStateOf(false) }
                 RoyalXmlSurface(
-                    drawableRes = RoyalFoundationR.drawable.search_item_bg,
+                    drawableRes = if (focused) {
+                        RoyalFoundationR.drawable.search_focused_bg
+                    } else {
+                        RoyalFoundationR.drawable.search_item_bg
+                    },
                     onClick = { onSelect(item) },
-                    focusable = false,
+                    focusable = uiProfile.dpadFocusEnabled,
                     semanticsLabel = item.title,
                     contentAlignment = Alignment.CenterStart,
-                    modifier = Modifier.width(160.dp),
+                    modifier = Modifier
+                        .width(if (uiProfile.isTv) 200.dp else 160.dp)
+                        .onFocusChanged { focused = it.isFocused },
                 ) { _, _ ->
                     Column(modifier = Modifier.padding(10.dp)) {
                         Text(
                             text = item.title,
                             color = RoyalGoldColors.White,
                             fontFamily = RoyalFonts.Regular,
-                            fontSize = 12.sp,
+                            fontSize = uiProfile.bodyTextSize,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -226,7 +252,7 @@ private fun MobileSearchSection(
                             text = item.category.ifBlank { "-" },
                             color = RoyalGoldColors.Gray,
                             fontFamily = RoyalFonts.Regular,
-                            fontSize = 11.sp,
+                            fontSize = uiProfile.captionTextSize,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -244,6 +270,9 @@ fun SmartphoneRoyalCatchUpScreen(
     onBack: () -> Unit,
 ) {
     BackHandler(enabled = true, onBack = onBack)
+    val uiProfile = LocalRoyalDeviceUiProfile.current
+    val backFocus = remember { FocusRequester() }
+    RequestInitialTvFocus(backFocus)
 
     RoyalSplashBackdrop(
         useHomeBackground = false,
@@ -255,19 +284,20 @@ fun SmartphoneRoyalCatchUpScreen(
                 modifier = Modifier
                     .weight(0.25f)
                     .fillMaxHeight()
-                    .padding(14.dp),
+                    .padding(uiProfile.screenPaddingV),
             ) {
                 RoyalXmlSurface(
                     drawableRes = RoyalFoundationR.drawable.circle_bg,
                     onClick = onBack,
-                    focusable = false,
+                    focusable = uiProfile.dpadFocusEnabled,
+                    focusRequester = backFocus,
                     semanticsLabel = stringResource(string.feat_royal_live_back),
-                    modifier = Modifier.size(34.dp),
+                    modifier = Modifier.size(uiProfile.iconButtonSize),
                 ) { _, _ ->
                     Image(
                         painter = painterResource(id = RoyalFoundationR.drawable.image_back_icon),
                         contentDescription = stringResource(string.feat_royal_live_back),
-                        modifier = Modifier.size(18.dp),
+                        modifier = Modifier.size(uiProfile.iconSize),
                     )
                 }
 
@@ -367,6 +397,9 @@ fun SmartphoneRoyalSportScreen(
     onBack: () -> Unit,
 ) {
     BackHandler(enabled = true, onBack = onBack)
+    val uiProfile = LocalRoyalDeviceUiProfile.current
+    val backFocus = remember { FocusRequester() }
+    RequestInitialTvFocus(backFocus)
 
     Column(
         modifier = Modifier
@@ -379,26 +412,27 @@ fun SmartphoneRoyalSportScreen(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+                .padding(horizontal = uiProfile.screenPaddingH, vertical = 8.dp),
         ) {
             RoyalXmlSurface(
                 drawableRes = RoyalFoundationR.drawable.circle_bg,
                 onClick = onBack,
-                focusable = false,
+                focusable = uiProfile.dpadFocusEnabled,
+                focusRequester = backFocus,
                 semanticsLabel = stringResource(string.feat_royal_live_back),
-                modifier = Modifier.size(34.dp),
+                modifier = Modifier.size(uiProfile.iconButtonSize),
             ) { _, _ ->
                 Image(
                     painter = painterResource(id = RoyalFoundationR.drawable.image_back_icon),
                     contentDescription = stringResource(string.feat_royal_live_back),
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(uiProfile.iconSize),
                 )
             }
             Text(
                 text = stringResource(string.feat_royal_sport_title),
                 color = RoyalGoldColors.White,
                 fontFamily = RoyalFonts.Regular,
-                fontSize = 16.sp,
+                fontSize = uiProfile.headingTextSize,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f),
             )

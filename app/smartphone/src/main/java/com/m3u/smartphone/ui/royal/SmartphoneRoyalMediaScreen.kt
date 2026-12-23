@@ -39,8 +39,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -58,6 +65,8 @@ import com.m3u.business.channel.royal.RoyalVodKind
 import com.m3u.business.channel.royal.RoyalVodStage
 import com.m3u.business.channel.royal.RoyalVodTrackOption
 import com.m3u.core.foundation.R as RoyalFoundationR
+import com.m3u.core.foundation.royal.ui.LocalRoyalDeviceUiProfile
+import com.m3u.core.foundation.royal.ui.RequestInitialTvFocus
 import com.m3u.core.foundation.royal.ui.RoyalCrownLogo
 import com.m3u.core.foundation.royal.ui.RoyalFonts
 import com.m3u.core.foundation.royal.ui.RoyalGifLoader
@@ -170,6 +179,15 @@ private fun MobileVodBrowseStage(
     onCycleSort: () -> Unit,
     onOpenInfo: (Channel) -> Unit,
 ) {
+    val uiProfile = LocalRoyalDeviceUiProfile.current
+    val firstCategoryFocus = remember { FocusRequester() }
+    RequestInitialTvFocus(
+        focusRequester = firstCategoryFocus,
+        state.categories.isNotEmpty(),
+        state.kind,
+        condition = state.categories.isNotEmpty(),
+    )
+
     RoyalSplashBackdrop(
         useHomeBackground = false,
         scrimColor = RoyalGoldColors.Black50,
@@ -177,11 +195,11 @@ private fun MobileVodBrowseStage(
         Column(modifier = Modifier.fillMaxSize()) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(uiProfile.itemSpacing),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(46.dp)
-                    .padding(horizontal = 10.dp),
+                    .height(uiProfile.topBarHeight)
+                    .padding(horizontal = uiProfile.screenPaddingH),
             ) {
                 MobileVodTab(stringResource(string.feat_royal_live_home), false, onNavigateHome)
                 MobileVodDivider()
@@ -199,19 +217,23 @@ private fun MobileVodBrowseStage(
                 MobileVodDivider()
                 MobileVodTab(stringResource(string.feat_royal_search_title), false, onOpenSearch)
 
+                var searchFocused by remember { mutableStateOf(false) }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp),
                     modifier = Modifier
-                        .width(140.dp)
-                        .height(28.dp)
-                        .royalXmlBackground(RoyalFoundationR.drawable.home_search_bg_gold)
+                        .width(if (uiProfile.isTv) 190.dp else 140.dp)
+                        .height(if (uiProfile.isTv) 34.dp else 28.dp)
+                        .royalXmlBackground(
+                            drawableRes = RoyalFoundationR.drawable.home_search_bg_gold,
+                            focused = searchFocused,
+                        )
                         .padding(horizontal = 8.dp),
                 ) {
                     Image(
                         painter = painterResource(id = RoyalFoundationR.drawable.ic_search),
                         contentDescription = null,
-                        modifier = Modifier.size(13.dp),
+                        modifier = Modifier.size(if (uiProfile.isTv) 16.dp else 13.dp),
                     )
                     BasicTextField(
                         value = state.searchQuery,
@@ -219,11 +241,13 @@ private fun MobileVodBrowseStage(
                         singleLine = true,
                         textStyle = TextStyle(
                             color = RoyalGoldColors.White,
-                            fontSize = 11.sp,
+                            fontSize = uiProfile.bodyTextSize,
                             fontFamily = RoyalFonts.Regular,
                         ),
                         cursorBrush = SolidColor(RoyalGoldColors.Yellow),
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier
+                            .weight(1f)
+                            .onFocusChanged { searchFocused = it.isFocused },
                     )
                 }
 
@@ -232,8 +256,8 @@ private fun MobileVodBrowseStage(
                 RoyalCrownLogo(
                     useAlternateLogo = true,
                     modifier = Modifier
-                        .width(80.dp)
-                        .height(28.dp),
+                        .width(if (uiProfile.isTv) 110.dp else 80.dp)
+                        .height(if (uiProfile.isTv) 38.dp else 28.dp),
                 )
             }
 
@@ -250,38 +274,46 @@ private fun MobileVodBrowseStage(
                     .weight(1f),
             ) {
                 LazyColumn(
-                    contentPadding = PaddingValues(4.dp),
-                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                    contentPadding = PaddingValues(if (uiProfile.isTv) 6.dp else 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (uiProfile.isTv) 4.dp else 3.dp),
                     modifier = Modifier
                         .weight(0.25f)
                         .fillMaxHeight(),
                 ) {
-                    items(state.categories, key = { it.id }) { cat ->
+                    itemsIndexed(state.categories, key = { _, c -> c.id }) { index, cat ->
                         val selected = cat.id == state.selectedCategoryId
+                        var focused by remember { mutableStateOf(false) }
+                        val catBg = when {
+                            focused -> RoyalFoundationR.drawable.live_focus_selector
+                            selected -> RoyalFoundationR.drawable.item_channel_grid_selected_bg_gold
+                            else -> RoyalFoundationR.drawable.channel_fill_bg_gold
+                        }
                         RoyalXmlSurface(
-                            drawableRes = if (selected) {
-                                RoyalFoundationR.drawable.item_channel_grid_selected_bg_gold
-                            } else {
-                                RoyalFoundationR.drawable.channel_fill_bg_gold
-                            },
+                            drawableRes = catBg,
                             onClick = { onSelectCategory(cat.id) },
                             selected = selected,
-                            focusable = false,
+                            focusable = uiProfile.dpadFocusEnabled,
+                            focusRequester = if (index == 0) firstCategoryFocus else null,
                             semanticsLabel = cat.title,
                             contentAlignment = Alignment.CenterStart,
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .onFocusChanged { focused = it.isFocused },
                         ) { _, _ ->
                             Row(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 8.dp, vertical = 7.dp),
+                                    .padding(
+                                        horizontal = if (uiProfile.isTv) 10.dp else 8.dp,
+                                        vertical = if (uiProfile.isTv) 10.dp else 7.dp,
+                                    ),
                             ) {
                                 Text(
                                     text = cat.title,
-                                    color = if (selected) RoyalGoldColors.White else RoyalGoldColors.Gray,
+                                    color = if (focused || selected) RoyalGoldColors.White else RoyalGoldColors.Gray,
                                     fontFamily = RoyalFonts.Regular,
-                                    fontSize = 12.sp,
+                                    fontSize = uiProfile.bodyTextSize,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f),
@@ -290,7 +322,7 @@ private fun MobileVodBrowseStage(
                                     text = "${cat.count}",
                                     color = RoyalGoldColors.Yellow,
                                     fontFamily = RoyalFonts.Numbers,
-                                    fontSize = 11.sp,
+                                    fontSize = uiProfile.captionTextSize,
                                 )
                             }
                         }
@@ -318,27 +350,33 @@ private fun MobileVodBrowseStage(
                             },
                             color = RoyalGoldColors.Gray,
                             fontFamily = RoyalFonts.Regular,
-                            fontSize = 13.sp,
+                            fontSize = uiProfile.bodyTextSize,
                             modifier = Modifier.align(Alignment.Center),
                         )
                     } else {
                         LazyVerticalGrid(
-                            columns = GridCells.Adaptive(minSize = 112.dp),
-                            contentPadding = PaddingValues(8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            columns = GridCells.Adaptive(minSize = if (uiProfile.isTv) 136.dp else 112.dp),
+                            contentPadding = PaddingValues(if (uiProfile.isTv) 10.dp else 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(uiProfile.itemSpacing),
+                            verticalArrangement = Arrangement.spacedBy(uiProfile.itemSpacing),
                             modifier = Modifier.fillMaxSize(),
                         ) {
                             items(state.items, key = { it.id }) { item ->
+                                var cardFocused by remember { mutableStateOf(false) }
                                 RoyalXmlSurface(
-                                    drawableRes = RoyalFoundationR.drawable.item_group_bg_gold,
+                                    drawableRes = if (cardFocused) {
+                                        RoyalFoundationR.drawable.item_vod_selected_bg_gold
+                                    } else {
+                                        RoyalFoundationR.drawable.item_group_bg_gold
+                                    },
                                     onClick = { onOpenInfo(item) },
-                                    focusable = false,
+                                    focusable = uiProfile.dpadFocusEnabled,
                                     semanticsLabel = item.title,
                                     contentAlignment = Alignment.TopStart,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(172.dp),
+                                        .height(if (uiProfile.isTv) 204.dp else 172.dp)
+                                        .onFocusChanged { cardFocused = it.isFocused },
                                 ) { _, _ ->
                                     Column(modifier = Modifier.fillMaxSize()) {
                                         Box(
@@ -412,7 +450,10 @@ private fun MobileVodInfoStage(
     onToggleFavorite: () -> Unit,
 ) {
     val context = LocalContext.current
+    val uiProfile = LocalRoyalDeviceUiProfile.current
     val item = state.selectedItem ?: return
+    val primaryActionFocus = remember { FocusRequester() }
+    RequestInitialTvFocus(primaryActionFocus, item.id)
 
     RoyalSplashBackdrop(
         useHomeBackground = false,
@@ -421,7 +462,7 @@ private fun MobileVodInfoStage(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = uiProfile.screenPaddingH, vertical = uiProfile.screenPaddingV),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -430,21 +471,21 @@ private fun MobileVodInfoStage(
                 RoyalXmlSurface(
                     drawableRes = RoyalFoundationR.drawable.circle_bg,
                     onClick = onBack,
-                    focusable = false,
+                    focusable = uiProfile.dpadFocusEnabled,
                     semanticsLabel = stringResource(string.feat_royal_live_back),
-                    modifier = Modifier.size(34.dp),
+                    modifier = Modifier.size(uiProfile.iconButtonSize),
                 ) { _, _ ->
                     Image(
                         painter = painterResource(id = RoyalFoundationR.drawable.image_back_icon),
                         contentDescription = stringResource(string.feat_royal_live_back),
-                        modifier = Modifier.size(18.dp),
+                        modifier = Modifier.size(uiProfile.iconSize),
                     )
                 }
                 Text(
                     text = item.title,
                     color = RoyalGoldColors.White,
                     fontFamily = RoyalFonts.Regular,
-                    fontSize = 18.sp,
+                    fontSize = uiProfile.titleTextSize,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -515,6 +556,7 @@ private fun MobileVodInfoStage(
                                 label = stringResource(string.feat_royal_vod_play),
                                 drawableRes = RoyalFoundationR.drawable.btn_play_bg_gold,
                                 emphasized = true,
+                                focusRequester = primaryActionFocus,
                                 onClick = onPlay,
                             )
                             if (state.resumePositionMs > 5_000L) {
@@ -541,6 +583,7 @@ private fun MobileVodInfoStage(
                                 label = stringResource(string.feat_royal_vod_episodes),
                                 drawableRes = RoyalFoundationR.drawable.btn_play_bg_gold,
                                 emphasized = true,
+                                focusRequester = primaryActionFocus,
                                 onClick = onOpenSeasons,
                             )
                         }
@@ -566,6 +609,14 @@ private fun MobileSeriesSeasonsStage(
     onBack: () -> Unit,
     onPlayEpisode: (XtreamEpisodeInfo) -> Unit,
 ) {
+    val uiProfile = LocalRoyalDeviceUiProfile.current
+    val firstEpisodeFocus = remember { FocusRequester() }
+    val backFocus = remember { FocusRequester() }
+    RequestInitialTvFocus(
+        focusRequester = if (state.episodes.isNotEmpty()) firstEpisodeFocus else backFocus,
+        state.episodes.isNotEmpty(),
+    )
+
     RoyalSplashBackdrop(
         useHomeBackground = false,
         scrimColor = RoyalGoldColors.Black50,
@@ -576,7 +627,7 @@ private fun MobileSeriesSeasonsStage(
                 modifier = Modifier
                     .weight(0.25f)
                     .fillMaxHeight()
-                    .padding(12.dp),
+                    .padding(uiProfile.screenPaddingV),
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -585,14 +636,15 @@ private fun MobileSeriesSeasonsStage(
                     RoyalXmlSurface(
                         drawableRes = RoyalFoundationR.drawable.circle_bg,
                         onClick = onBack,
-                        focusable = false,
+                        focusable = uiProfile.dpadFocusEnabled,
+                        focusRequester = backFocus,
                         semanticsLabel = stringResource(string.feat_royal_live_back),
-                        modifier = Modifier.size(34.dp),
+                        modifier = Modifier.size(uiProfile.iconButtonSize),
                     ) { _, _ ->
                         Image(
                             painter = painterResource(id = RoyalFoundationR.drawable.image_back_icon),
                             contentDescription = stringResource(string.feat_royal_live_back),
-                            modifier = Modifier.size(18.dp),
+                            modifier = Modifier.size(uiProfile.iconSize),
                         )
                     }
                     Text(
@@ -667,13 +719,21 @@ private fun MobileSeriesSeasonsStage(
                                     episode.episodeNum?.takeIf(String::isNotBlank)?.let { "E$it" },
                                     episode.title?.takeIf(String::isNotBlank),
                                 ).joinToString(" • ").ifBlank { "Episode ${index + 1}" }
+                                var epFocused by remember { mutableStateOf(false) }
                                 RoyalXmlSurface(
-                                    drawableRes = RoyalFoundationR.drawable.channel_fill_bg_gold,
+                                    drawableRes = if (epFocused) {
+                                        RoyalFoundationR.drawable.live_focus_selector
+                                    } else {
+                                        RoyalFoundationR.drawable.channel_fill_bg_gold
+                                    },
                                     onClick = { onPlayEpisode(episode) },
-                                    focusable = false,
+                                    focusable = uiProfile.dpadFocusEnabled,
+                                    focusRequester = if (index == 0) firstEpisodeFocus else null,
                                     semanticsLabel = epLabel,
                                     contentAlignment = Alignment.CenterStart,
-                                    modifier = Modifier.fillMaxWidth(),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .onFocusChanged { epFocused = it.isFocused },
                                 ) { _, _ ->
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
@@ -725,12 +785,43 @@ private fun MobileVodPlayerStage(
     onToggleFavorite: () -> Unit,
     onExitPlayer: () -> Unit,
 ) {
+    val uiProfile = LocalRoyalDeviceUiProfile.current
     var controlsVisible by remember { mutableStateOf(true) }
+    val playPauseFocus = remember { FocusRequester() }
+    val trackDialogFocus = remember { FocusRequester() }
+    RequestInitialTvFocus(
+        focusRequester = playPauseFocus,
+        controlsVisible,
+        state.showTrackDialog,
+        condition = controlsVisible && !state.showTrackDialog,
+    )
+    RequestInitialTvFocus(
+        focusRequester = trackDialogFocus,
+        state.showTrackDialog,
+        condition = state.showTrackDialog,
+    )
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(RoyalGoldColors.Black)
+            .onKeyEvent { event ->
+                if (event.type == KeyEventType.KeyDown && !controlsVisible && !state.showTrackDialog) {
+                    when (event.key) {
+                        Key.DirectionCenter, Key.Enter, Key.NumPadEnter,
+                        Key.DirectionUp, Key.DirectionDown,
+                        Key.DirectionLeft, Key.DirectionRight, Key.Menu,
+                        -> {
+                            controlsVisible = true
+                            true
+                        }
+
+                        else -> false
+                    }
+                } else {
+                    false
+                }
+            }
             .clickable { controlsVisible = !controlsVisible },
     ) {
         if (player != null) {
@@ -795,6 +886,7 @@ private fun MobileVodPlayerStage(
                         label = if (isPlaying) "Pause" else "Play",
                         drawableRes = RoyalFoundationR.drawable.btn_play_bg_gold,
                         emphasized = true,
+                        focusRequester = playPauseFocus,
                         onClick = onPlayPause,
                     )
                     SmartphoneXmlButton("+10s", onForward)
@@ -843,6 +935,7 @@ private fun MobileVodPlayerStage(
                     SmartphoneXmlButton(
                         label = "${stringResource(string.feat_royal_vod_subtitle_track)}: ${stringResource(string.feat_royal_vod_off)}",
                         drawableRes = RoyalFoundationR.drawable.subtitle_setting_bg_gold,
+                        focusRequester = trackDialogFocus,
                         onClick = onDisableSubtitles,
                         modifier = Modifier.fillMaxWidth(),
                     )
@@ -873,21 +966,25 @@ private fun MobileVodTab(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
+    val uiProfile = LocalRoyalDeviceUiProfile.current
     RoyalXmlSurface(
         drawableRes = RoyalFoundationR.drawable.txt_button_bg,
         onClick = onClick,
         selected = selected,
-        focusable = false,
+        focusable = uiProfile.dpadFocusEnabled,
         semanticsLabel = label,
-    ) { _, _ ->
+    ) { focused, _ ->
         Text(
             text = label,
-            color = if (selected) RoyalGoldColors.Yellow else RoyalGoldColors.Gray,
+            color = if (focused || selected) RoyalGoldColors.Yellow else RoyalGoldColors.Gray,
             fontFamily = RoyalFonts.Regular,
-            fontSize = 12.sp,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+            fontSize = uiProfile.bodyTextSize,
+            fontWeight = if (focused || selected) FontWeight.Bold else FontWeight.Normal,
             maxLines = 1,
-            modifier = Modifier.padding(horizontal = 5.dp, vertical = 4.dp),
+            modifier = Modifier.padding(
+                horizontal = if (uiProfile.isTv) 10.dp else 5.dp,
+                vertical = if (uiProfile.isTv) 6.dp else 4.dp,
+            ),
         )
     }
 }

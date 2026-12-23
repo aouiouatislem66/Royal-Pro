@@ -18,7 +18,9 @@ import com.m3u.core.foundation.royal.debug.RoyalCrashReport
 import com.m3u.core.foundation.royal.debug.RoyalDebugCrashStore
 import com.m3u.core.foundation.royal.ui.EXTRA_ROYAL_SHOW_CRASH_GUARD
 import com.m3u.core.foundation.royal.ui.EXTRA_ROYAL_SKIP_SPLASH
+import com.m3u.core.foundation.royal.ui.ProvideRoyalDeviceUiProfile
 import com.m3u.core.foundation.royal.ui.RoyalDebugCrashGuardScreen
+import com.m3u.core.foundation.royal.ui.RoyalDeviceUiClassifier
 import com.m3u.core.foundation.royal.ui.enforceRoyalLandscape
 import com.m3u.core.foundation.royal.ui.exitApplicationCleanly
 import com.m3u.smartphone.ui.AppViewModel
@@ -71,9 +73,13 @@ class MainActivity : AppCompatActivity() {
             intent?.removeExtra(EXTRA_ROYAL_SKIP_SPLASH)
         }
         skipSplash = isExplicitChangePlaylistHandoff
+        val startupUiProfile = RoyalDeviceUiClassifier.classify(this)
         Log.d(
             "RoyalStartup",
-            "onCreate variant=smartphone action=${intent?.action} skipSplash=$skipSplash ts=${System.currentTimeMillis()}",
+            "onCreate variant=unified isTv=${startupUiProfile.isTv} " +
+                "density=${startupUiProfile.densityBucket.label} " +
+                "swdp=${startupUiProfile.smallestScreenWidthDp} " +
+                "action=${intent?.action} skipSplash=$skipSplash ts=${System.currentTimeMillis()}",
         )
         if (BuildConfig.DEBUG) {
             pendingCrash = RoyalDebugCrashStore.readPendingCrash(this)
@@ -103,10 +109,12 @@ class MainActivity : AppCompatActivity() {
                 )
             } else {
                 Toolkit(helper = helper, alwaysUseDarkTheme = true) {
-                    SmartphoneRoyalRoot(
-                        appViewModel = viewModel,
-                        skipSplash = skipSplash,
-                    )
+                    ProvideRoyalDeviceUiProfile {
+                        SmartphoneRoyalRoot(
+                            appViewModel = viewModel,
+                            skipSplash = skipSplash,
+                        )
+                    }
                 }
             }
         }

@@ -11,8 +11,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -20,6 +22,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.m3u.core.foundation.R as RoyalFoundationR
 import com.m3u.core.foundation.royal.StalkerPortalConfig
+import com.m3u.core.foundation.royal.ui.LocalRoyalDeviceUiProfile
+import com.m3u.core.foundation.royal.ui.RequestInitialTvFocus
 import com.m3u.core.foundation.royal.ui.RoyalCrownLogo
 import com.m3u.core.foundation.royal.ui.RoyalFonts
 import com.m3u.core.foundation.royal.ui.RoyalGoldColors
@@ -34,6 +38,10 @@ fun SmartphoneStalkerPortalScreen(
     onOpenHome: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val uiProfile = LocalRoyalDeviceUiProfile.current
+    val primaryFocus = remember { FocusRequester() }
+    RequestInitialTvFocus(primaryFocus)
+
     RoyalSplashBackdrop(
         useHomeBackground = false,
         scrimColor = RoyalGoldColors.Black50,
@@ -44,18 +52,18 @@ fun SmartphoneStalkerPortalScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier
                 .align(Alignment.Center)
-                .padding(20.dp)
-                .widthIn(max = 520.dp)
+                .padding(uiProfile.screenPaddingH)
+                .widthIn(max = if (uiProfile.isTv) 680.dp else 520.dp)
                 .fillMaxWidth()
                 .royalXmlBackground(RoyalFoundationR.drawable.round_dlg_bg_gold)
-                .padding(22.dp),
+                .padding(if (uiProfile.isTv) 26.dp else 22.dp),
         ) {
-            RoyalCrownLogo(modifier = Modifier.size(64.dp))
+            RoyalCrownLogo(modifier = Modifier.size(if (uiProfile.isTv) 84.dp else 64.dp))
             Text(
                 text = stringResource(string.feat_splash_stalker_ready_title),
                 color = RoyalGoldColors.Yellow,
                 fontFamily = RoyalFonts.Regular,
-                fontSize = 18.sp,
+                fontSize = uiProfile.titleTextSize,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center,
             )
@@ -63,7 +71,7 @@ fun SmartphoneStalkerPortalScreen(
                 text = stringResource(string.feat_splash_stalker_ready_desc),
                 color = RoyalGoldColors.White,
                 fontFamily = RoyalFonts.Regular,
-                fontSize = 12.sp,
+                fontSize = uiProfile.bodyTextSize,
                 textAlign = TextAlign.Center,
             )
             Column(
@@ -77,20 +85,20 @@ fun SmartphoneStalkerPortalScreen(
                     text = config.portalName,
                     color = RoyalGoldColors.Yellow,
                     fontFamily = RoyalFonts.Regular,
-                    fontSize = 13.sp,
+                    fontSize = uiProfile.headingTextSize,
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
                     text = stringResource(string.feat_splash_stalker_portal_url_value, config.portalUrl),
                     color = RoyalGoldColors.White,
                     fontFamily = RoyalFonts.Numbers,
-                    fontSize = 11.sp,
+                    fontSize = uiProfile.captionTextSize,
                 )
                 Text(
                     text = stringResource(string.feat_splash_stalker_mac_value, config.macAddress),
                     color = RoyalGoldColors.GoldPrimary,
                     fontFamily = RoyalFonts.Numbers,
-                    fontSize = 11.sp,
+                    fontSize = uiProfile.captionTextSize,
                 )
             }
             Spacer(Modifier.height(2.dp))
@@ -102,6 +110,7 @@ fun SmartphoneStalkerPortalScreen(
                     label = stringResource(string.feat_splash_action_switch_playlist),
                     drawableRes = RoyalFoundationR.drawable.btn_fav_bg_gold,
                     emphasized = true,
+                    focusRequester = primaryFocus,
                     onClick = onSwitchPlaylist,
                     modifier = Modifier.weight(1f),
                 )

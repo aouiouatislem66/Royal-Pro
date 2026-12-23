@@ -59,6 +59,8 @@ fun Player(
         factory = { context ->
             PlayerView(context).apply {
                 useController = false
+                isFocusable = false
+                isFocusableInTouchMode = false
                 videoSurfaceView
             }
         },

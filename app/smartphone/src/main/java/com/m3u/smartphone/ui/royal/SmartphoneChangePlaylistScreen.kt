@@ -33,6 +33,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
@@ -55,6 +57,8 @@ import com.m3u.core.foundation.royal.ROYAL_WEBSITE_URL
 import com.m3u.core.foundation.royal.RoyalPlaylistTarget
 import com.m3u.core.foundation.royal.RoyalUrlClassifier
 import com.m3u.core.foundation.royal.StalkerPortalSessionState
+import com.m3u.core.foundation.royal.ui.LocalRoyalDeviceUiProfile
+import com.m3u.core.foundation.royal.ui.RequestInitialTvFocus
 import com.m3u.core.foundation.royal.ui.RoyalCrownLogo
 import com.m3u.core.foundation.royal.ui.RoyalFonts
 import com.m3u.core.foundation.royal.ui.RoyalGifLoader
@@ -80,7 +84,19 @@ fun SmartphoneChangePlaylistScreen(
     onDismissError: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val uiProfile = LocalRoyalDeviceUiProfile.current
     var showAddDialog by remember { mutableStateOf(false) }
+    val firstPortalFocus = remember { FocusRequester() }
+    val reloadFocus = remember { FocusRequester() }
+
+    val hasAnyPlaylist = state.remoteUrls.isNotEmpty() || state.localPlaylists.isNotEmpty()
+    RequestInitialTvFocus(
+        focusRequester = if (hasAnyPlaylist) firstPortalFocus else reloadFocus,
+        hasAnyPlaylist,
+        showAddDialog,
+        state.bannedDialog == null,
+        condition = !showAddDialog && state.bannedDialog == null,
+    )
 
     RoyalSplashBackdrop(
         useHomeBackground = false,
@@ -88,34 +104,39 @@ fun SmartphoneChangePlaylistScreen(
         modifier = modifier,
     ) {
         Row(modifier = Modifier.fillMaxSize()) {
-            // Left 70% pane matching activity_change_playlist_mobile.xml (3-column grid)
+            // Left 70% pane matching activity_change_playlist_mobile.xml / activity_change_playlist.xml (3-column grid)
             Box(
                 modifier = Modifier
                     .weight(0.70f)
                     .fillMaxHeight()
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                    .padding(horizontal = uiProfile.screenPaddingH, vertical = uiProfile.screenPaddingV),
             ) {
                 Column(
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(uiProfile.itemSpacing),
                     modifier = Modifier.fillMaxSize(),
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(uiProfile.itemSpacing),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        RoyalCrownLogo(modifier = Modifier.size(width = 52.dp, height = 32.dp))
+                        RoyalCrownLogo(
+                            modifier = Modifier.size(
+                                width = if (uiProfile.isTv) 64.dp else 52.dp,
+                                height = if (uiProfile.isTv) 40.dp else 32.dp,
+                            ),
+                        )
                         Box(
                             modifier = Modifier
                                 .width(1.5.dp)
-                                .height(20.dp)
+                                .height(if (uiProfile.isTv) 24.dp else 20.dp)
                                 .background(RoyalGoldColors.White),
                         )
                         Text(
                             text = stringResource(string.feat_splash_change_playlist_title),
                             color = RoyalGoldColors.White,
                             fontFamily = RoyalFonts.Regular,
-                            fontSize = 15.sp,
+                            fontSize = uiProfile.headingTextSize,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -131,13 +152,14 @@ fun SmartphoneChangePlaylistScreen(
                     }
 
                     state.errorMessage?.let { rawError ->
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .royalXmlBackground(RoyalFoundationR.drawable.bg_ban_box)
-                                .clickable(onClick = onDismissError)
-                                .padding(horizontal = 12.dp, vertical = 7.dp),
-                        ) {
+                        RoyalXmlSurface(
+                            drawableRes = RoyalFoundationR.drawable.bg_ban_box,
+                            onClick = onDismissError,
+                            focusable = uiProfile.dpadFocusEnabled,
+                            semanticsLabel = rawError,
+                            contentAlignment = Alignment.CenterStart,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { _, _ ->
                             Text(
                                 text = if (rawError == "invalid_input") {
                                     stringResource(string.feat_splash_error_invalid_input)
@@ -146,16 +168,18 @@ fun SmartphoneChangePlaylistScreen(
                                 },
                                 color = RoyalGoldColors.White,
                                 fontFamily = RoyalFonts.Regular,
-                                fontSize = 11.sp,
+                                fontSize = uiProfile.bodyTextSize,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
                             )
                         }
                     }
 
+                    val tileHeight = if (uiProfile.isTv) 106.dp else 92.dp
                     LazyVerticalGrid(
-                        columns = GridCells.Fixed(3),
+                        columns = GridCells.Fixed(uiProfile.playlistGridColumns),
                         contentPadding = PaddingValues(vertical = 4.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(uiProfile.itemSpacing),
+                        verticalArrangement = Arrangement.spacedBy(uiProfile.itemSpacing),
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth(),
@@ -177,17 +201,18 @@ fun SmartphoneChangePlaylistScreen(
                                 onClick = { onActivateRemote(index) },
                                 enabled = !state.isBusy,
                                 selected = isSelected,
-                                focusable = false,
+                                focusable = uiProfile.dpadFocusEnabled,
+                                focusRequester = if (index == 0) firstPortalFocus else null,
                                 semanticsLabel = entry.name.ifBlank { typeLabel },
                                 contentAlignment = Alignment.Center,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(92.dp),
+                                    .height(tileHeight),
                             ) { _, _ ->
                                 Box(
                                     modifier = Modifier
                                         .fillMaxSize()
-                                        .padding(8.dp),
+                                        .padding(if (uiProfile.isTv) 10.dp else 8.dp),
                                 ) {
                                     Column(
                                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -198,14 +223,14 @@ fun SmartphoneChangePlaylistScreen(
                                             painter = painterResource(id = RoyalFoundationR.drawable.change_m3u_icon_gold),
                                             contentDescription = null,
                                             contentScale = ContentScale.Fit,
-                                            modifier = Modifier.size(26.dp),
+                                            modifier = Modifier.size(if (uiProfile.isTv) 30.dp else 26.dp),
                                         )
                                         Spacer(Modifier.height(4.dp))
                                         Text(
                                             text = entry.name.ifBlank { typeLabel },
                                             color = RoyalGoldColors.White,
                                             fontFamily = RoyalFonts.Regular,
-                                            fontSize = 11.sp,
+                                            fontSize = uiProfile.bodyTextSize,
                                             fontWeight = FontWeight.SemiBold,
                                             textAlign = TextAlign.Center,
                                             maxLines = 1,
@@ -215,7 +240,7 @@ fun SmartphoneChangePlaylistScreen(
                                             text = typeLabel,
                                             color = RoyalGoldColors.Gray,
                                             fontFamily = RoyalFonts.Regular,
-                                            fontSize = 9.sp,
+                                            fontSize = uiProfile.captionTextSize,
                                             maxLines = 1,
                                         )
                                     }
@@ -230,7 +255,7 @@ fun SmartphoneChangePlaylistScreen(
                                                 text = stringResource(string.feat_splash_badge_active),
                                                 color = RoyalGoldColors.White,
                                                 fontFamily = RoyalFonts.Regular,
-                                                fontSize = 8.sp,
+                                                fontSize = 9.sp,
                                                 fontWeight = FontWeight.Bold,
                                             )
                                         }
@@ -239,17 +264,17 @@ fun SmartphoneChangePlaylistScreen(
                             }
                         }
 
-                        // Matches portal_item_add tile in activity_change_playlist_mobile.xml
+                        // Matches portal_item_add tile in activity_change_playlist_mobile.xml / activity_change_playlist.xml
                         item {
                             RoyalXmlSurface(
                                 drawableRes = RoyalFoundationR.drawable.playlist_item_bg_white_gold,
                                 onClick = { showAddDialog = true },
                                 enabled = !state.isBusy,
-                                focusable = false,
+                                focusable = uiProfile.dpadFocusEnabled,
                                 semanticsLabel = stringResource(string.feat_splash_action_add_source),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(92.dp),
+                                    .height(tileHeight),
                             ) { _, _ ->
                                 Column(
                                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -258,13 +283,13 @@ fun SmartphoneChangePlaylistScreen(
                                     Box(
                                         contentAlignment = Alignment.Center,
                                         modifier = Modifier
-                                            .size(34.dp)
+                                            .size(if (uiProfile.isTv) 38.dp else 34.dp)
                                             .royalXmlBackground(RoyalFoundationR.drawable.circle_blue),
                                     ) {
                                         Image(
                                             painter = painterResource(id = RoyalFoundationR.drawable.icons_plus),
                                             contentDescription = stringResource(string.feat_splash_action_add_source),
-                                            modifier = Modifier.size(18.dp),
+                                            modifier = Modifier.size(if (uiProfile.isTv) 20.dp else 18.dp),
                                         )
                                     }
                                     Spacer(Modifier.height(4.dp))
@@ -272,7 +297,7 @@ fun SmartphoneChangePlaylistScreen(
                                         text = stringResource(string.feat_splash_action_add_source),
                                         color = RoyalGoldColors.White,
                                         fontFamily = RoyalFonts.Regular,
-                                        fontSize = 10.sp,
+                                        fontSize = uiProfile.captionTextSize,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
@@ -295,14 +320,14 @@ fun SmartphoneChangePlaylistScreen(
                                         text = "${stringResource(string.feat_splash_source_stalker)} · ${stalkerConfig.portalName}",
                                         color = RoyalGoldColors.Yellow,
                                         fontFamily = RoyalFonts.Regular,
-                                        fontSize = 12.sp,
+                                        fontSize = uiProfile.bodyTextSize,
                                         fontWeight = FontWeight.SemiBold,
                                     )
                                     Text(
                                         text = stringResource(string.feat_splash_stalker_portal_url_value, stalkerConfig.portalUrl),
                                         color = RoyalGoldColors.Gray,
                                         fontFamily = RoyalFonts.Numbers,
-                                        fontSize = 10.sp,
+                                        fontSize = uiProfile.captionTextSize,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
@@ -316,20 +341,23 @@ fun SmartphoneChangePlaylistScreen(
                                     text = stringResource(string.feat_splash_section_local_playlists),
                                     color = RoyalGoldColors.Yellow,
                                     fontFamily = RoyalFonts.Regular,
-                                    fontSize = 12.sp,
+                                    fontSize = uiProfile.bodyTextSize,
                                     fontWeight = FontWeight.Bold,
                                     modifier = Modifier.padding(top = 4.dp),
                                 )
                             }
                             items(state.localPlaylists, key = { it.url }) { playlist ->
+                                val isFirstLocal = state.remoteUrls.isEmpty() &&
+                                    state.localPlaylists.firstOrNull()?.url == playlist.url
                                 RoyalXmlSurface(
                                     drawableRes = RoyalFoundationR.drawable.playlist_item_bg_white_gold,
                                     onClick = { onOpenLocal(playlist) },
-                                    focusable = false,
+                                    focusable = uiProfile.dpadFocusEnabled,
+                                    focusRequester = if (isFirstLocal) firstPortalFocus else null,
                                     semanticsLabel = playlist.title,
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .height(82.dp),
+                                        .height(if (uiProfile.isTv) 96.dp else 82.dp),
                                 ) { _, _ ->
                                     Column(
                                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -340,14 +368,14 @@ fun SmartphoneChangePlaylistScreen(
                                             painter = painterResource(id = RoyalFoundationR.drawable.tv_icon_gold),
                                             contentDescription = null,
                                             contentScale = ContentScale.Fit,
-                                            modifier = Modifier.size(22.dp),
+                                            modifier = Modifier.size(if (uiProfile.isTv) 26.dp else 22.dp),
                                         )
                                         Spacer(Modifier.height(3.dp))
                                         Text(
                                             text = playlist.title,
                                             color = RoyalGoldColors.White,
                                             fontFamily = RoyalFonts.Regular,
-                                            fontSize = 11.sp,
+                                            fontSize = uiProfile.bodyTextSize,
                                             textAlign = TextAlign.Center,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
@@ -356,7 +384,7 @@ fun SmartphoneChangePlaylistScreen(
                                             text = playlist.source.value.uppercase(),
                                             color = RoyalGoldColors.Yellow,
                                             fontFamily = RoyalFonts.Regular,
-                                            fontSize = 9.sp,
+                                            fontSize = uiProfile.captionTextSize,
                                         )
                                     }
                                 }
@@ -374,7 +402,8 @@ fun SmartphoneChangePlaylistScreen(
                             drawableRes = RoyalFoundationR.drawable.btn_fav_bg_gold,
                             onClick = onReload,
                             enabled = !state.isBusy,
-                            focusable = false,
+                            focusable = uiProfile.dpadFocusEnabled,
+                            focusRequester = reloadFocus,
                             semanticsLabel = stringResource(string.feat_splash_action_reload),
                         ) { _, _ ->
                             Row(
@@ -386,13 +415,13 @@ fun SmartphoneChangePlaylistScreen(
                                     painter = painterResource(id = RoyalFoundationR.drawable.reload_icon_gold),
                                     contentDescription = null,
                                     contentScale = ContentScale.Fit,
-                                    modifier = Modifier.size(14.dp),
+                                    modifier = Modifier.size(if (uiProfile.isTv) 16.dp else 14.dp),
                                 )
                                 Text(
                                     text = stringResource(string.feat_splash_action_reload),
                                     color = RoyalGoldColors.White,
                                     fontFamily = RoyalFonts.Regular,
-                                    fontSize = 12.sp,
+                                    fontSize = uiProfile.bodyTextSize,
                                     fontWeight = FontWeight.Bold,
                                 )
                             }
@@ -568,6 +597,9 @@ private fun AddRoyalSourceDialog(
     onDismiss: () -> Unit,
     onSubmit: (RoyalManualSourceInput) -> Unit,
 ) {
+    val uiProfile = LocalRoyalDeviceUiProfile.current
+    val firstModeFocus = remember { FocusRequester() }
+    RequestInitialTvFocus(firstModeFocus)
     var mode by remember { mutableStateOf("m3u") }
     var name by remember { mutableStateOf("") }
     var m3uUrl by remember { mutableStateOf("") }
@@ -614,7 +646,7 @@ private fun AddRoyalSourceDialog(
                         "m3u" to stringResource(string.feat_splash_source_m3u),
                         "xtream" to stringResource(string.feat_splash_source_xtream),
                         "stalker" to stringResource(string.feat_splash_source_stalker),
-                    ).forEach { (key, label) ->
+                    ).forEachIndexed { idx, (key, label) ->
                         SmartphoneXmlButton(
                             label = label,
                             drawableRes = if (mode == key) {
@@ -623,6 +655,7 @@ private fun AddRoyalSourceDialog(
                                 RoyalFoundationR.drawable.btn_reload_bg
                             },
                             emphasized = mode == key,
+                            focusRequester = if (idx == 0) firstModeFocus else null,
                             onClick = { mode = key },
                             modifier = Modifier.weight(1f),
                         )
@@ -724,19 +757,24 @@ internal fun SmartphoneXmlTextField(
     isPassword: Boolean = false,
     monospace: Boolean = false,
 ) {
+    val uiProfile = LocalRoyalDeviceUiProfile.current
+    var focused by remember { mutableStateOf(false) }
     Column(modifier = modifier.fillMaxWidth()) {
         Text(
             text = label,
             color = RoyalGoldColors.Gray,
             fontFamily = RoyalFonts.Light,
-            fontSize = 11.sp,
+            fontSize = uiProfile.captionTextSize,
             modifier = Modifier.padding(bottom = 3.dp),
         )
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .royalXmlBackground(RoyalFoundationR.drawable.item_edit_bg)
-                .padding(horizontal = 10.dp, vertical = 8.dp),
+                .royalXmlBackground(
+                    drawableRes = RoyalFoundationR.drawable.item_edit_bg,
+                    focused = focused,
+                )
+                .padding(horizontal = 10.dp, vertical = if (uiProfile.isTv) 9.dp else 8.dp),
         ) {
             BasicTextField(
                 value = value,
@@ -751,9 +789,11 @@ internal fun SmartphoneXmlTextField(
                 textStyle = TextStyle(
                     color = RoyalGoldColors.Gray,
                     fontFamily = if (monospace) FontFamily.Monospace else RoyalFonts.Regular,
-                    fontSize = 13.sp,
+                    fontSize = uiProfile.bodyTextSize,
                 ),
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .onFocusChanged { focused = it.isFocused },
             )
         }
     }

@@ -44,6 +44,7 @@ class RoyalDeviceDetector @Inject constructor(
         when {
             context.resources.displayMetrics.densityDpi <= DisplayMetrics.DENSITY_LOW -> "ldpi"
             context.resources.displayMetrics.densityDpi <= DisplayMetrics.DENSITY_MEDIUM -> "mdpi"
+            context.resources.displayMetrics.densityDpi <= 220 -> "tvdpi"
             context.resources.displayMetrics.densityDpi <= DisplayMetrics.DENSITY_HIGH -> "hdpi"
             context.resources.displayMetrics.densityDpi <= DisplayMetrics.DENSITY_XHIGH -> "xhdpi"
             context.resources.displayMetrics.densityDpi <= DisplayMetrics.DENSITY_XXHIGH -> "xxhdpi"
@@ -62,10 +63,13 @@ class RoyalDeviceDetector @Inject constructor(
         if (uiModeManager?.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION) {
             return true
         }
+        val packageManager = context.packageManager
+        if (packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK)) {
+            return true
+        }
         if (hasActiveHdmiSwitch()) {
             return true
         }
-        val packageManager = context.packageManager
         val hasCameraApp = runCatching {
             val captureIntent = Intent(IMAGE_CAPTURE_ACTION)
             packageManager.queryIntentActivities(captureIntent, 0).isNotEmpty()

@@ -19,6 +19,7 @@ import com.m3u.business.playlist.configuration.royal.RoyalChangePlaylistViewMode
 import com.m3u.business.playlist.configuration.royal.RoyalRouteTarget
 import com.m3u.core.foundation.royal.StalkerPortalConfig
 import com.m3u.core.foundation.royal.ui.EXTRA_ROYAL_SKIP_SPLASH
+import com.m3u.core.foundation.royal.ui.ProvideRoyalDeviceUiProfile
 import com.m3u.core.foundation.royal.ui.enforceRoyalLandscape
 import com.m3u.core.foundation.royal.ui.exitApplicationCleanly
 import com.m3u.core.foundation.royal.ui.openExternalUrlSafely
@@ -43,63 +44,65 @@ class ChangePlaylistActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             Toolkit(helper = helper, alwaysUseDarkTheme = true) {
-                val state by viewModel.state.collectAsStateWithLifecycle()
-                var activeStalkerConfig by remember { mutableStateOf<StalkerPortalConfig?>(null) }
+                ProvideRoyalDeviceUiProfile {
+                    val state by viewModel.state.collectAsStateWithLifecycle()
+                    var activeStalkerConfig by remember { mutableStateOf<StalkerPortalConfig?>(null) }
 
-                LaunchedEffect(state.errorMessage) {
-                    val error = state.errorMessage ?: return@LaunchedEffect
-                    val display = if (error == "invalid_input") {
-                        getString(string.feat_splash_error_invalid_input)
+                    LaunchedEffect(state.errorMessage) {
+                        val error = state.errorMessage ?: return@LaunchedEffect
+                        val display = if (error == "invalid_input") {
+                            getString(string.feat_splash_error_invalid_input)
+                        } else {
+                            error
+                        }
+                        Toast.makeText(this@ChangePlaylistActivity, display, Toast.LENGTH_LONG).show()
+                    }
+
+                    LaunchedEffect(state.navigationTarget) {
+                        when (val target = state.navigationTarget) {
+                            null -> Unit
+                            RoyalRouteTarget.MainHome -> {
+                                viewModel.consumeNavigationTarget()
+                                openMainHome()
+                            }
+
+                            is RoyalRouteTarget.StalkerPortal -> {
+                                viewModel.consumeNavigationTarget()
+                                activeStalkerConfig = target.config
+                            }
+
+                            RoyalRouteTarget.ChangePlaylist -> {
+                                viewModel.consumeNavigationTarget()
+                            }
+
+                            RoyalRouteTarget.ExitApp -> {
+                                viewModel.consumeNavigationTarget()
+                                exitApplicationCleanly(this@ChangePlaylistActivity)
+                            }
+                        }
+                    }
+
+                    val stalkerConfig = activeStalkerConfig
+                    if (stalkerConfig != null) {
+                        SmartphoneStalkerPortalScreen(
+                            config = stalkerConfig,
+                            onSwitchPlaylist = { activeStalkerConfig = null },
+                            onOpenHome = ::openMainHome,
+                        )
                     } else {
-                        error
+                        SmartphoneChangePlaylistScreen(
+                            state = state,
+                            onReload = viewModel::reloadServerPortals,
+                            onActivateRemote = viewModel::activateRemoteUrl,
+                            onOpenLocal = viewModel::openLocalPlaylist,
+                            onAddManualSource = viewModel::addManualSource,
+                            onOpenHome = ::openMainHome,
+                            onOpenWebsite = { url -> openExternalUrlSafely(this, url) },
+                            onOpenTelegram = { url -> openExternalUrlSafely(this, url) },
+                            onExitApp = { exitApplicationCleanly(this) },
+                            onDismissError = viewModel::clearError,
+                        )
                     }
-                    Toast.makeText(this@ChangePlaylistActivity, display, Toast.LENGTH_LONG).show()
-                }
-
-                LaunchedEffect(state.navigationTarget) {
-                    when (val target = state.navigationTarget) {
-                        null -> Unit
-                        RoyalRouteTarget.MainHome -> {
-                            viewModel.consumeNavigationTarget()
-                            openMainHome()
-                        }
-
-                        is RoyalRouteTarget.StalkerPortal -> {
-                            viewModel.consumeNavigationTarget()
-                            activeStalkerConfig = target.config
-                        }
-
-                        RoyalRouteTarget.ChangePlaylist -> {
-                            viewModel.consumeNavigationTarget()
-                        }
-
-                        RoyalRouteTarget.ExitApp -> {
-                            viewModel.consumeNavigationTarget()
-                            exitApplicationCleanly(this@ChangePlaylistActivity)
-                        }
-                    }
-                }
-
-                val stalkerConfig = activeStalkerConfig
-                if (stalkerConfig != null) {
-                    SmartphoneStalkerPortalScreen(
-                        config = stalkerConfig,
-                        onSwitchPlaylist = { activeStalkerConfig = null },
-                        onOpenHome = ::openMainHome,
-                    )
-                } else {
-                    SmartphoneChangePlaylistScreen(
-                        state = state,
-                        onReload = viewModel::reloadServerPortals,
-                        onActivateRemote = viewModel::activateRemoteUrl,
-                        onOpenLocal = viewModel::openLocalPlaylist,
-                        onAddManualSource = viewModel::addManualSource,
-                        onOpenHome = ::openMainHome,
-                        onOpenWebsite = { url -> openExternalUrlSafely(this, url) },
-                        onOpenTelegram = { url -> openExternalUrlSafely(this, url) },
-                        onExitApp = { exitApplicationCleanly(this) },
-                        onDismissError = viewModel::clearError,
-                    )
                 }
             }
         }

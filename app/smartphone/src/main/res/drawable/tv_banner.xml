@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="rectangle">
+            <size
+                android:width="320dp"
+                android:height="180dp" />
+            <gradient
+                android:angle="135"
+                android:centerColor="#FF221A10"
+                android:endColor="#FF120F0C"
+                android:startColor="#FF704E0F"
+                android:type="linear" />
+            <stroke
+                android:width="2dp"
+                android:color="#FFCEAB4D" />
+        </shape>
+    </item>
+    <item
+        android:width="144dp"
+        android:height="144dp"
+        android:drawable="@drawable/home_logo"
+        android:gravity="center" />
+</layer-list>

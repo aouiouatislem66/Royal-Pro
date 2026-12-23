@@ -34,7 +34,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -49,6 +56,8 @@ import com.m3u.business.channel.royal.RoyalLiveSortOption
 import com.m3u.business.channel.royal.RoyalLiveUiState
 import com.m3u.business.channel.royal.RoyalLiveViewMode
 import com.m3u.core.foundation.R as RoyalFoundationR
+import com.m3u.core.foundation.royal.ui.LocalRoyalDeviceUiProfile
+import com.m3u.core.foundation.royal.ui.RequestInitialTvFocus
 import com.m3u.core.foundation.royal.ui.RoyalCrownLogo
 import com.m3u.core.foundation.royal.ui.RoyalFonts
 import com.m3u.core.foundation.royal.ui.RoyalGoldColors
@@ -119,7 +128,17 @@ fun SmartphoneRoyalLiveScreen(
         return
     }
 
+    val uiProfile = LocalRoyalDeviceUiProfile.current
     val isChannelsOnly = state.mode == RoyalLiveViewMode.CHANNELS_ONLY
+    val firstListFocus = remember { FocusRequester() }
+    RequestInitialTvFocus(
+        focusRequester = firstListFocus,
+        state.categories.isNotEmpty(),
+        state.channels.isNotEmpty(),
+        state.mode,
+        state.showSortDialog,
+        condition = !state.showSortDialog && (state.categories.isNotEmpty() || state.channels.isNotEmpty()),
+    )
 
     RoyalSplashBackdrop(
         useHomeBackground = true,
@@ -129,11 +148,11 @@ fun SmartphoneRoyalLiveScreen(
             Column(modifier = Modifier.fillMaxSize()) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(uiProfile.itemSpacing),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(46.dp)
-                        .padding(horizontal = 12.dp),
+                        .height(uiProfile.topBarHeight)
+                        .padding(horizontal = uiProfile.screenPaddingH),
                 ) {
                     if (isChannelsOnly) {
                         MobileLiveTopTab(
@@ -170,19 +189,23 @@ fun SmartphoneRoyalLiveScreen(
                     )
                     MobileVerticalGoldDivider()
 
+                    var searchFocused by remember { mutableStateOf(false) }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(5.dp),
                         modifier = Modifier
-                            .width(155.dp)
-                            .height(28.dp)
-                            .royalXmlBackground(RoyalFoundationR.drawable.home_search_bg_gold)
+                            .width(if (uiProfile.isTv) 210.dp else 155.dp)
+                            .height(if (uiProfile.isTv) 34.dp else 28.dp)
+                            .royalXmlBackground(
+                                drawableRes = RoyalFoundationR.drawable.home_search_bg_gold,
+                                focused = searchFocused,
+                            )
                             .padding(horizontal = 8.dp),
                     ) {
                         Image(
                             painter = painterResource(id = RoyalFoundationR.drawable.ic_search),
                             contentDescription = null,
-                            modifier = Modifier.size(13.dp),
+                            modifier = Modifier.size(if (uiProfile.isTv) 16.dp else 13.dp),
                         )
                         BasicTextField(
                             value = state.searchQuery,
@@ -190,7 +213,7 @@ fun SmartphoneRoyalLiveScreen(
                             singleLine = true,
                             textStyle = TextStyle(
                                 color = RoyalGoldColors.White,
-                                fontSize = 11.sp,
+                                fontSize = uiProfile.bodyTextSize,
                                 fontFamily = RoyalFonts.Regular,
                             ),
                             cursorBrush = SolidColor(RoyalGoldColors.Yellow),
@@ -201,7 +224,7 @@ fun SmartphoneRoyalLiveScreen(
                                             text = stringResource(string.feat_royal_live_search_hint),
                                             color = RoyalGoldColors.Gray,
                                             fontFamily = RoyalFonts.Regular,
-                                            fontSize = 11.sp,
+                                            fontSize = uiProfile.bodyTextSize,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
@@ -209,7 +232,9 @@ fun SmartphoneRoyalLiveScreen(
                                     inner()
                                 }
                             },
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier
+                                .weight(1f)
+                                .onFocusChanged { searchFocused = it.isFocused },
                         )
                     }
 
@@ -218,8 +243,8 @@ fun SmartphoneRoyalLiveScreen(
                     RoyalCrownLogo(
                         useAlternateLogo = !isChannelsOnly,
                         modifier = Modifier
-                            .width(84.dp)
-                            .height(30.dp),
+                            .width(if (uiProfile.isTv) 110.dp else 84.dp)
+                            .height(if (uiProfile.isTv) 38.dp else 30.dp),
                     )
                 }
 
@@ -237,8 +262,8 @@ fun SmartphoneRoyalLiveScreen(
                 ) {
                     if (!isChannelsOnly) {
                         LazyColumn(
-                            contentPadding = PaddingValues(4.dp),
-                            verticalArrangement = Arrangement.spacedBy(3.dp),
+                            contentPadding = PaddingValues(if (uiProfile.isTv) 6.dp else 4.dp),
+                            verticalArrangement = Arrangement.spacedBy(if (uiProfile.isTv) 4.dp else 3.dp),
                             modifier = Modifier
                                 .weight(0.23f)
                                 .fillMaxHeight(),
@@ -246,10 +271,11 @@ fun SmartphoneRoyalLiveScreen(
                             itemsIndexed(
                                 items = state.categories,
                                 key = { _, item -> item.id },
-                            ) { _, category ->
+                            ) { index, category ->
                                 MobileLiveCategoryRow(
                                     category = category,
                                     selected = category.id == state.selectedCategoryId,
+                                    focusRequester = if (index == 0) firstListFocus else null,
                                     onClick = { onSelectCategory(category.id) },
                                 )
                             }
@@ -273,13 +299,13 @@ fun SmartphoneRoyalLiveScreen(
                                 text = stringResource(string.feat_royal_live_empty),
                                 color = RoyalGoldColors.Gray,
                                 fontFamily = RoyalFonts.Regular,
-                                fontSize = 12.sp,
+                                fontSize = uiProfile.bodyTextSize,
                                 modifier = Modifier.align(Alignment.Center),
                             )
                         } else {
                             LazyColumn(
-                                contentPadding = PaddingValues(4.dp),
-                                verticalArrangement = Arrangement.spacedBy(3.dp),
+                                contentPadding = PaddingValues(if (uiProfile.isTv) 6.dp else 4.dp),
+                                verticalArrangement = Arrangement.spacedBy(if (uiProfile.isTv) 4.dp else 3.dp),
                                 modifier = Modifier.fillMaxSize(),
                             ) {
                                 itemsIndexed(
@@ -290,6 +316,7 @@ fun SmartphoneRoyalLiveScreen(
                                         index = index + 1,
                                         channel = channel,
                                         selected = channel.id == state.selectedChannel?.id,
+                                        focusRequester = if (isChannelsOnly && index == 0) firstListFocus else null,
                                         onClick = { onSelectChannel(channel) },
                                     )
                                 }
@@ -451,12 +478,41 @@ private fun MobileRoyalFullscreenLivePlayer(
     onToggleFavorite: () -> Unit,
     onExitFullscreen: () -> Unit,
 ) {
+    val uiProfile = LocalRoyalDeviceUiProfile.current
     var controlsVisible by remember { mutableStateOf(true) }
+    val playPauseFocus = remember { FocusRequester() }
+    RequestInitialTvFocus(playPauseFocus, controlsVisible, condition = controlsVisible)
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(RoyalGoldColors.Black)
+            .onKeyEvent { event ->
+                if (event.type == KeyEventType.KeyDown && !controlsVisible) {
+                    when (event.key) {
+                        Key.DirectionUp, Key.ChannelUp -> {
+                            onNext()
+                            true
+                        }
+
+                        Key.DirectionDown, Key.ChannelDown -> {
+                            onPrevious()
+                            true
+                        }
+
+                        Key.DirectionCenter, Key.Enter, Key.NumPadEnter,
+                        Key.DirectionLeft, Key.DirectionRight, Key.Menu,
+                        -> {
+                            controlsVisible = true
+                            true
+                        }
+
+                        else -> false
+                    }
+                } else {
+                    false
+                }
+            }
             .clickable { controlsVisible = !controlsVisible },
     ) {
         if (player != null) {
@@ -522,9 +578,10 @@ private fun MobileRoyalFullscreenLivePlayer(
                     MobileExoIconButton(RoyalFoundationR.drawable.ic_previous, "Previous", onPrevious)
                     MobileExoIconButton(RoyalFoundationR.drawable.ic_rewind_30, "Rewind", onRewind)
                     MobileExoIconButton(
-                        if (isPlaying) RoyalFoundationR.drawable.ic_pause else RoyalFoundationR.drawable.ic_play,
-                        "Play or Pause",
-                        onPlayPause,
+                        iconRes = if (isPlaying) RoyalFoundationR.drawable.ic_pause else RoyalFoundationR.drawable.ic_play,
+                        contentDescription = "Play or Pause",
+                        focusRequester = playPauseFocus,
+                        onClick = onPlayPause,
                     )
                     MobileExoIconButton(RoyalFoundationR.drawable.ic_reply_10, "Forward", onFastForward)
                     MobileExoIconButton(RoyalFoundationR.drawable.ic_next, "Next", onNext)
@@ -570,9 +627,9 @@ private fun MobileRoyalFullscreenLivePlayer(
                             contentDescription = "Favorite",
                             onClick = onToggleFavorite,
                         )
-                        MobileExoIconButton(RoyalFoundationR.drawable.image_audio, "Audio") { }
-                        MobileExoIconButton(RoyalFoundationR.drawable.image_subtitle, "Subtitles") { }
-                        MobileExoIconButton(RoyalFoundationR.drawable.image_resolution, "Resolution") { }
+                        MobileExoIconButton(RoyalFoundationR.drawable.image_audio, "Audio", onClick = { })
+                        MobileExoIconButton(RoyalFoundationR.drawable.image_subtitle, "Subtitles", onClick = { })
+                        MobileExoIconButton(RoyalFoundationR.drawable.image_resolution, "Resolution", onClick = { })
                         MobileLiveSmallButton(
                             label = stringResource(string.feat_royal_live_back),
                             onClick = onExitFullscreen,
@@ -589,18 +646,21 @@ private fun MobileExoIconButton(
     iconRes: Int,
     contentDescription: String,
     onClick: () -> Unit,
+    focusRequester: FocusRequester? = null,
 ) {
+    val uiProfile = LocalRoyalDeviceUiProfile.current
     RoyalXmlSurface(
         drawableRes = RoyalFoundationR.drawable.circle_bg,
         onClick = onClick,
-        focusable = false,
+        focusable = uiProfile.dpadFocusEnabled,
+        focusRequester = focusRequester,
         semanticsLabel = contentDescription,
-        modifier = Modifier.size(38.dp),
+        modifier = Modifier.size(if (uiProfile.isTv) 44.dp else 38.dp),
     ) { _, _ ->
         Image(
             painter = painterResource(id = iconRes),
             contentDescription = contentDescription,
-            modifier = Modifier.size(20.dp),
+            modifier = Modifier.size(if (uiProfile.isTv) 24.dp else 20.dp),
         )
     }
 }
@@ -611,21 +671,25 @@ private fun MobileLiveTopTab(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
+    val uiProfile = LocalRoyalDeviceUiProfile.current
     RoyalXmlSurface(
         drawableRes = RoyalFoundationR.drawable.txt_button_bg,
         onClick = onClick,
         selected = selected,
-        focusable = false,
+        focusable = uiProfile.dpadFocusEnabled,
         semanticsLabel = label,
-    ) { _, _ ->
+    ) { focused, _ ->
         Text(
             text = label,
-            color = if (selected) RoyalGoldColors.Yellow else RoyalGoldColors.Gray,
+            color = if (focused || selected) RoyalGoldColors.Yellow else RoyalGoldColors.Gray,
             fontFamily = RoyalFonts.Regular,
-            fontSize = 12.sp,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+            fontSize = uiProfile.bodyTextSize,
+            fontWeight = if (focused || selected) FontWeight.Bold else FontWeight.Normal,
             maxLines = 1,
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+            modifier = Modifier.padding(
+                horizontal = if (uiProfile.isTv) 10.dp else 6.dp,
+                vertical = if (uiProfile.isTv) 6.dp else 4.dp,
+            ),
         )
     }
 }
@@ -644,34 +708,44 @@ private fun MobileVerticalGoldDivider() {
 private fun MobileLiveCategoryRow(
     category: RoyalLiveCategory,
     selected: Boolean,
+    focusRequester: FocusRequester? = null,
     onClick: () -> Unit,
 ) {
+    val uiProfile = LocalRoyalDeviceUiProfile.current
+    var focused by remember { mutableStateOf(false) }
+    val bgRes = when {
+        focused -> RoyalFoundationR.drawable.live_focus_selector
+        selected -> RoyalFoundationR.drawable.item_channel_grid_selected_bg_gold
+        else -> RoyalFoundationR.drawable.channel_fill_bg_gold
+    }
     RoyalXmlSurface(
-        drawableRes = if (selected) {
-            RoyalFoundationR.drawable.item_channel_grid_selected_bg_gold
-        } else {
-            RoyalFoundationR.drawable.channel_fill_bg_gold
-        },
+        drawableRes = bgRes,
         onClick = onClick,
         selected = selected,
-        focusable = false,
+        focusable = uiProfile.dpadFocusEnabled,
+        focusRequester = focusRequester,
         semanticsLabel = category.title,
         contentAlignment = Alignment.CenterStart,
-        modifier = Modifier.fillMaxWidth(),
-    ) { _, _ ->
+        modifier = Modifier
+            .fillMaxWidth()
+            .onFocusChanged { focused = it.isFocused },
+    ) { isFocused, _ ->
         Row(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 7.dp),
+                .padding(
+                    horizontal = if (uiProfile.isTv) 10.dp else 8.dp,
+                    vertical = if (uiProfile.isTv) 10.dp else 7.dp,
+                ),
         ) {
             Text(
                 text = category.title,
-                color = if (selected) RoyalGoldColors.White else RoyalGoldColors.Gray,
+                color = if (isFocused || selected) RoyalGoldColors.White else RoyalGoldColors.Gray,
                 fontFamily = RoyalFonts.Regular,
-                fontSize = 12.sp,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                fontSize = uiProfile.bodyTextSize,
+                fontWeight = if (isFocused || selected) FontWeight.Bold else FontWeight.Normal,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
@@ -680,7 +754,7 @@ private fun MobileLiveCategoryRow(
                 text = "${category.count}",
                 color = RoyalGoldColors.Yellow,
                 fontFamily = RoyalFonts.Numbers,
-                fontSize = 11.sp,
+                fontSize = uiProfile.captionTextSize,
             )
         }
     }
@@ -691,48 +765,58 @@ private fun MobileLiveChannelRow(
     index: Int,
     channel: Channel,
     selected: Boolean,
+    focusRequester: FocusRequester? = null,
     onClick: () -> Unit,
 ) {
+    val uiProfile = LocalRoyalDeviceUiProfile.current
+    var focused by remember { mutableStateOf(false) }
+    val bgRes = when {
+        focused -> RoyalFoundationR.drawable.live_focus_selector
+        selected -> RoyalFoundationR.drawable.item_channel_grid_selected_bg_gold
+        else -> RoyalFoundationR.drawable.channel_fill_bg_gold
+    }
     RoyalXmlSurface(
-        drawableRes = if (selected) {
-            RoyalFoundationR.drawable.item_channel_grid_selected_bg_gold
-        } else {
-            RoyalFoundationR.drawable.channel_fill_bg_gold
-        },
+        drawableRes = bgRes,
         onClick = onClick,
         selected = selected,
-        focusable = false,
+        focusable = uiProfile.dpadFocusEnabled,
+        focusRequester = focusRequester,
         semanticsLabel = channel.title,
         contentAlignment = Alignment.CenterStart,
-        modifier = Modifier.fillMaxWidth(),
-    ) { _, _ ->
+        modifier = Modifier
+            .fillMaxWidth()
+            .onFocusChanged { focused = it.isFocused },
+    ) { isFocused, _ ->
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (uiProfile.isTv) 8.dp else 5.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 7.dp),
+                .padding(
+                    horizontal = if (uiProfile.isTv) 10.dp else 8.dp,
+                    vertical = if (uiProfile.isTv) 9.dp else 7.dp,
+                ),
         ) {
             Text(
                 text = "$index",
                 color = RoyalGoldColors.Yellow,
                 fontFamily = RoyalFonts.Numbers,
-                fontSize = 11.sp,
+                fontSize = uiProfile.captionTextSize,
                 fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.width(24.dp),
+                modifier = Modifier.width(if (uiProfile.isTv) 28.dp else 24.dp),
             )
             Image(
                 painter = painterResource(id = RoyalFoundationR.drawable.icon_live),
                 contentDescription = null,
                 contentScale = ContentScale.Fit,
-                modifier = Modifier.size(14.dp),
+                modifier = Modifier.size(if (uiProfile.isTv) 16.dp else 14.dp),
             )
             Text(
                 text = channel.title,
                 color = RoyalGoldColors.White,
                 fontFamily = RoyalFonts.Regular,
-                fontSize = 12.sp,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                fontSize = uiProfile.bodyTextSize,
+                fontWeight = if (isFocused || selected) FontWeight.Bold else FontWeight.Normal,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
@@ -741,7 +825,7 @@ private fun MobileLiveChannelRow(
                 Image(
                     painter = painterResource(id = RoyalFoundationR.drawable.live_fav_icon),
                     contentDescription = null,
-                    modifier = Modifier.size(14.dp),
+                    modifier = Modifier.size(if (uiProfile.isTv) 16.dp else 14.dp),
                 )
             }
         }
@@ -753,19 +837,24 @@ private fun MobileLiveSmallButton(
     label: String,
     onClick: () -> Unit,
 ) {
+    val uiProfile = LocalRoyalDeviceUiProfile.current
     RoyalXmlSurface(
         drawableRes = RoyalFoundationR.drawable.btn_fav_bg_gold,
         onClick = onClick,
-        focusable = false,
+        focusable = uiProfile.dpadFocusEnabled,
         semanticsLabel = label,
-    ) { _, _ ->
+    ) { focused, _ ->
         Text(
             text = label,
             color = RoyalGoldColors.White,
             fontFamily = RoyalFonts.Regular,
-            fontSize = 10.sp,
+            fontSize = uiProfile.captionTextSize,
+            fontWeight = if (focused) FontWeight.Bold else FontWeight.Normal,
             maxLines = 1,
-            modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+            modifier = Modifier.padding(
+                horizontal = if (uiProfile.isTv) 12.dp else 9.dp,
+                vertical = if (uiProfile.isTv) 7.dp else 6.dp,
+            ),
         )
     }
 }
@@ -776,7 +865,11 @@ private fun MobileRoyalLiveSortDialog(
     onApply: (RoyalLiveSortOption) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val uiProfile = LocalRoyalDeviceUiProfile.current
     var pendingOption by remember(currentOption) { mutableStateOf(currentOption) }
+    val firstOptionFocus = remember { FocusRequester() }
+    RequestInitialTvFocus(firstOptionFocus)
+
     val options = listOf(
         RoyalLiveSortOption.DEFAULT to stringResource(string.feat_royal_live_sort_default),
         RoyalLiveSortOption.A_TO_Z to stringResource(string.feat_royal_live_sort_az),
@@ -794,16 +887,16 @@ private fun MobileRoyalLiveSortDialog(
         Column(
             verticalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier
-                .width(340.dp)
+                .width(if (uiProfile.isTv) 420.dp else 340.dp)
                 .royalXmlBackground(RoyalFoundationR.drawable.round_dlg_bg_gold)
                 .clickable(enabled = false) { }
-                .padding(14.dp),
+                .padding(if (uiProfile.isTv) 18.dp else 14.dp),
         ) {
             Text(
                 text = stringResource(string.feat_royal_live_sort_title),
                 color = RoyalGoldColors.Gray,
                 fontFamily = RoyalFonts.Regular,
-                fontSize = 14.sp,
+                fontSize = uiProfile.headingTextSize,
                 fontWeight = FontWeight.Bold,
             )
             Box(
@@ -812,20 +905,25 @@ private fun MobileRoyalLiveSortDialog(
                     .height(1.dp)
                     .background(RoyalGoldColors.ButtonColors),
             )
-            options.forEach { (option, label) ->
+            options.forEachIndexed { index, (option, label) ->
                 val selected = option == pendingOption
+                var focused by remember { mutableStateOf(false) }
+                val bgRes = when {
+                    focused -> RoyalFoundationR.drawable.live_focus_selector
+                    selected -> RoyalFoundationR.drawable.item_channel_grid_selected_bg_gold
+                    else -> RoyalFoundationR.drawable.channel_fill_bg_gold
+                }
                 RoyalXmlSurface(
-                    drawableRes = if (selected) {
-                        RoyalFoundationR.drawable.item_channel_grid_selected_bg_gold
-                    } else {
-                        RoyalFoundationR.drawable.channel_fill_bg_gold
-                    },
+                    drawableRes = bgRes,
                     onClick = { pendingOption = option },
                     selected = selected,
-                    focusable = false,
+                    focusable = uiProfile.dpadFocusEnabled,
+                    focusRequester = if (index == 0) firstOptionFocus else null,
                     semanticsLabel = label,
                     contentAlignment = Alignment.CenterStart,
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onFocusChanged { focused = it.isFocused },
                 ) { _, _ ->
                     Row(
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -837,13 +935,13 @@ private fun MobileRoyalLiveSortDialog(
                             text = label,
                             color = RoyalGoldColors.White,
                             fontFamily = RoyalFonts.Regular,
-                            fontSize = 13.sp,
+                            fontSize = uiProfile.bodyTextSize,
                         )
                         if (selected) {
                             Text(
                                 text = "●",
                                 color = RoyalGoldColors.Yellow,
-                                fontSize = 12.sp,
+                                fontSize = uiProfile.bodyTextSize,
                             )
                         }
                     }

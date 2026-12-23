@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -19,8 +20,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -38,6 +41,8 @@ import com.m3u.core.foundation.R as RoyalFoundationR
 import com.m3u.core.foundation.royal.ROYAL_TELEGRAM_URL
 import com.m3u.core.foundation.royal.RoyalDeviceFormFactor
 import com.m3u.core.foundation.royal.WordModels
+import com.m3u.core.foundation.royal.ui.LocalRoyalDeviceUiProfile
+import com.m3u.core.foundation.royal.ui.RequestInitialTvFocus
 import com.m3u.core.foundation.royal.ui.RoyalCrownLogo
 import com.m3u.core.foundation.royal.ui.RoyalFonts
 import com.m3u.core.foundation.royal.ui.RoyalGifLoader
@@ -63,15 +68,17 @@ fun SmartphoneRoyalSplashScreen(
     onBackPressed: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val uiProfile = LocalRoyalDeviceUiProfile.current
+
     RoyalSplashBackdrop(
         useHomeBackground = false,
-        scrimColor = RoyalGoldColors.Black30,
+        scrimColor = if (uiProfile.isTv) RoyalGoldColors.Black30.copy(alpha = 0.15f) else RoyalGoldColors.Black30,
         modifier = modifier,
     ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 18.dp, vertical = 14.dp),
+                .padding(horizontal = uiProfile.screenPaddingH, vertical = uiProfile.screenPaddingV),
         ) {
             val deviceLabel = when (state.formFactor) {
                 RoyalDeviceFormFactor.AMAZON_TV -> stringResource(string.feat_splash_device_amazon)
@@ -79,21 +86,18 @@ fun SmartphoneRoyalSplashScreen(
                 RoyalDeviceFormFactor.TABLET -> stringResource(string.feat_splash_device_tablet)
                 RoyalDeviceFormFactor.MOBILE -> stringResource(string.feat_splash_device_mobile)
             }
-            val badgeText = if (state.densityLabel.isNotBlank()) {
-                "$deviceLabel · ${state.densityLabel}"
-            } else {
-                deviceLabel
-            }
+            val densityInfo = state.densityLabel.ifBlank { uiProfile.densityBucket.label }
+            val badgeText = "$deviceLabel · $densityInfo · sw${uiProfile.smallestScreenWidthDp}dp"
             Text(
                 text = badgeText,
-                color = RoyalGoldColors.Gray,
+                color = if (uiProfile.isTv) RoyalGoldColors.White else RoyalGoldColors.Gray,
                 fontFamily = RoyalFonts.Regular,
-                fontSize = 11.sp,
+                fontSize = uiProfile.captionTextSize,
                 modifier = Modifier.align(Alignment.TopStart),
             )
 
             Column(
-                verticalArrangement = Arrangement.spacedBy(2.dp),
+                verticalArrangement = Arrangement.spacedBy(if (uiProfile.isTv) 4.dp else 2.dp),
                 horizontalAlignment = Alignment.End,
                 modifier = Modifier.align(Alignment.TopEnd),
             ) {
@@ -111,13 +115,13 @@ fun SmartphoneRoyalSplashScreen(
                     text = macText,
                     color = RoyalGoldColors.White,
                     fontFamily = RoyalFonts.Numbers,
-                    fontSize = 11.sp,
+                    fontSize = uiProfile.captionTextSize,
                 )
                 Text(
                     text = keyText,
                     color = RoyalGoldColors.Yellow,
                     fontFamily = RoyalFonts.Numbers,
-                    fontSize = 11.sp,
+                    fontSize = uiProfile.captionTextSize,
                 )
             }
 
@@ -126,16 +130,19 @@ fun SmartphoneRoyalSplashScreen(
                 verticalArrangement = Arrangement.Center,
                 modifier = Modifier
                     .align(Alignment.Center)
-                    .widthIn(max = 460.dp)
+                    .widthIn(max = if (uiProfile.isTv) 540.dp else 460.dp)
                     .fillMaxWidth(),
             ) {
                 RoyalCrownLogo(
                     useAlternateLogo = false,
-                    modifier = Modifier.size(width = 180.dp, height = 104.dp),
+                    modifier = Modifier.size(
+                        width = if (uiProfile.isTv) 240.dp else 180.dp,
+                        height = if (uiProfile.isTv) 144.dp else 104.dp,
+                    ),
                 )
                 if (state.isLoaderVisible) {
-                    Spacer(Modifier.height(14.dp))
-                    RoyalGifLoader(modifier = Modifier.size(44.dp))
+                    Spacer(Modifier.height(if (uiProfile.isTv) 20.dp else 14.dp))
+                    RoyalGifLoader(modifier = Modifier.size(if (uiProfile.isTv) 56.dp else 44.dp))
                     Spacer(Modifier.height(14.dp))
 
                     // Exact 3dp bar matching activity_main.xml progress feel without Material rounding overrides
@@ -163,7 +170,7 @@ fun SmartphoneRoyalSplashScreen(
                             text = stageLabel(state),
                             color = RoyalGoldColors.White,
                             fontFamily = RoyalFonts.Regular,
-                            fontSize = 12.sp,
+                            fontSize = uiProfile.bodyTextSize,
                         )
                         Text(
                             text = stringResource(
@@ -172,7 +179,7 @@ fun SmartphoneRoyalSplashScreen(
                             ),
                             color = RoyalGoldColors.Yellow,
                             fontFamily = RoyalFonts.Numbers,
-                            fontSize = 12.sp,
+                            fontSize = uiProfile.bodyTextSize,
                             fontWeight = FontWeight.Bold,
                         )
                     }
@@ -258,6 +265,10 @@ internal fun SmartphoneBanDialog(
     onExit: () -> Unit,
     onBackPressed: () -> Unit = onExit,
 ) {
+    val uiProfile = LocalRoyalDeviceUiProfile.current
+    val primaryFocus = remember { FocusRequester() }
+    RequestInitialTvFocus(primaryFocus)
+
     Dialog(
         onDismissRequest = onBackPressed,
         properties = DialogProperties(
@@ -271,16 +282,16 @@ internal fun SmartphoneBanDialog(
             modifier = Modifier
                 .fillMaxSize()
                 .background(RoyalGoldColors.Black80)
-                .padding(16.dp),
+                .padding(uiProfile.screenPaddingH),
         ) {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
-                    .widthIn(max = 640.dp)
+                    .widthIn(max = if (uiProfile.isTv) 760.dp else 640.dp)
                     .fillMaxWidth(0.92f)
                     .royalXmlBackground(RoyalFoundationR.drawable.bg_ban_box)
-                    .padding(18.dp),
+                    .padding(if (uiProfile.isTv) 24.dp else 18.dp),
             ) {
                 Column(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -292,32 +303,32 @@ internal fun SmartphoneBanDialog(
                         text = dialog.copy.title,
                         color = RoyalGoldColors.BanTitleRed,
                         fontFamily = RoyalFonts.Regular,
-                        fontSize = 18.sp,
+                        fontSize = uiProfile.titleTextSize,
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
                         text = dialog.copy.description,
                         color = RoyalGoldColors.White,
                         fontFamily = RoyalFonts.Regular,
-                        fontSize = 12.sp,
+                        fontSize = uiProfile.bodyTextSize,
                     )
                     Text(
                         text = "${dialog.copy.macLabel} ${dialog.macAddress}",
                         color = RoyalGoldColors.White,
                         fontFamily = RoyalFonts.Numbers,
-                        fontSize = 12.sp,
+                        fontSize = uiProfile.bodyTextSize,
                     )
                     Text(
                         text = "${dialog.copy.keyLabel} ${dialog.deviceKey}",
                         color = RoyalGoldColors.Yellow,
                         fontFamily = RoyalFonts.Numbers,
-                        fontSize = 12.sp,
+                        fontSize = uiProfile.bodyTextSize,
                     )
                     Text(
                         text = dialog.supportUrl,
                         color = RoyalGoldColors.SupportLinkBlue,
                         fontFamily = RoyalFonts.Regular,
-                        fontSize = 11.sp,
+                        fontSize = uiProfile.captionTextSize,
                     )
                     Spacer(Modifier.height(4.dp))
                     Row(
@@ -327,6 +338,7 @@ internal fun SmartphoneBanDialog(
                         SmartphoneXmlButton(
                             label = dialog.copy.contactLabel,
                             drawableRes = RoyalFoundationR.drawable.btn_contact_bg,
+                            focusRequester = primaryFocus,
                             onClick = onContact,
                             modifier = Modifier.weight(1f),
                         )
@@ -348,13 +360,13 @@ internal fun SmartphoneBanDialog(
                         painter = painterResource(id = RoyalFoundationR.drawable.image_qrcode),
                         contentDescription = null,
                         contentScale = ContentScale.Fit,
-                        modifier = Modifier.size(92.dp),
+                        modifier = Modifier.size(if (uiProfile.isTv) 128.dp else 92.dp),
                     )
                     Text(
                         text = ROYAL_TELEGRAM_URL,
                         color = RoyalGoldColors.SupportLinkBlue,
                         fontFamily = RoyalFonts.Regular,
-                        fontSize = 10.sp,
+                        fontSize = uiProfile.captionTextSize,
                         textAlign = TextAlign.Center,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
@@ -377,13 +389,17 @@ private fun SmartphoneSubscriptionDialog(
     onExit: () -> Unit,
     onBackPressed: () -> Unit,
 ) {
+    val uiProfile = LocalRoyalDeviceUiProfile.current
+    val primaryFocus = remember { FocusRequester() }
+    RequestInitialTvFocus(primaryFocus)
+
     // Exact Step 5 visibility rules:
     // - state != -1: hide WhatsApp button, Telegram button, and TV WhatsApp block; keep standard QR visible.
     // - state == -1 on Mobile: show WhatsApp button, Telegram button, and standard QR.
     // - state == -1 on TV: hide WhatsApp/Telegram buttons, old QR, scan-code label, and top logo;
     //   show TV WhatsApp block (ly_tv_whatsapp) and TV QR container (ly_tv_qrs).
     val isExpired = dialog.dialogState == -1
-    val isTvMode = dialog.isTvLike
+    val isTvMode = dialog.isTvLike || uiProfile.isTv
     val primaryLabel = when {
         !isExpired -> words.strContinue
         isTvMode -> words.ok
@@ -408,16 +424,16 @@ private fun SmartphoneSubscriptionDialog(
             modifier = Modifier
                 .fillMaxSize()
                 .background(RoyalGoldColors.Black80)
-                .padding(16.dp),
+                .padding(uiProfile.screenPaddingH),
         ) {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
-                    .widthIn(max = 650.dp)
+                    .widthIn(max = if (uiProfile.isTv) 780.dp else 650.dp)
                     .fillMaxWidth(0.92f)
                     .royalXmlBackground(RoyalFoundationR.drawable.round_dlg_bg_gold)
-                    .padding(18.dp),
+                    .padding(if (uiProfile.isTv) 24.dp else 18.dp),
             ) {
                 Column(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -430,7 +446,7 @@ private fun SmartphoneSubscriptionDialog(
                             text = dialog.title,
                             color = RoyalGoldColors.Yellow,
                             fontFamily = RoyalFonts.Regular,
-                            fontSize = 17.sp,
+                            fontSize = uiProfile.headingTextSize,
                             fontWeight = FontWeight.Bold,
                         )
                     }
@@ -438,25 +454,25 @@ private fun SmartphoneSubscriptionDialog(
                         text = dialog.description,
                         color = RoyalGoldColors.White,
                         fontFamily = RoyalFonts.Regular,
-                        fontSize = 12.sp,
+                        fontSize = uiProfile.bodyTextSize,
                     )
                     Text(
                         text = "${words.macAddress}: ${dialog.macAddress}",
                         color = RoyalGoldColors.White,
                         fontFamily = RoyalFonts.Numbers,
-                        fontSize = 12.sp,
+                        fontSize = uiProfile.bodyTextSize,
                     )
                     Text(
                         text = "${words.deviceKey}: ${dialog.deviceKey}",
                         color = RoyalGoldColors.Yellow,
                         fontFamily = RoyalFonts.Numbers,
-                        fontSize = 12.sp,
+                        fontSize = uiProfile.bodyTextSize,
                     )
                     Text(
                         text = stringResource(string.feat_splash_portal_hint, dialog.websiteUrl),
                         color = RoyalGoldColors.GoldPrimary,
                         fontFamily = RoyalFonts.Regular,
-                        fontSize = 11.sp,
+                        fontSize = uiProfile.captionTextSize,
                     )
 
                     // ly_tv_whatsapp: visible ONLY when state == -1 on TV
@@ -472,14 +488,14 @@ private fun SmartphoneSubscriptionDialog(
                                 text = stringResource(string.feat_splash_tv_whatsapp_title),
                                 color = RoyalGoldColors.Yellow,
                                 fontFamily = RoyalFonts.Regular,
-                                fontSize = 12.sp,
+                                fontSize = uiProfile.bodyTextSize,
                                 fontWeight = FontWeight.Bold,
                             )
                             Text(
                                 text = stringResource(string.feat_splash_tv_whatsapp_desc, dialog.websiteUrl),
                                 color = RoyalGoldColors.White,
                                 fontFamily = RoyalFonts.Light,
-                                fontSize = 11.sp,
+                                fontSize = uiProfile.captionTextSize,
                             )
                         }
                     }
@@ -493,6 +509,7 @@ private fun SmartphoneSubscriptionDialog(
                             label = primaryLabel,
                             drawableRes = RoyalFoundationR.drawable.btn_fav_bg_gold,
                             emphasized = true,
+                            focusRequester = primaryFocus,
                             onClick = onPrimaryClick,
                             modifier = Modifier.weight(1f),
                         )
@@ -608,6 +625,10 @@ private fun SmartphoneNetworkErrorDialog(
     onManagePlaylists: () -> Unit,
     onExit: () -> Unit,
 ) {
+    val uiProfile = LocalRoyalDeviceUiProfile.current
+    val retryFocus = remember { FocusRequester() }
+    RequestInitialTvFocus(retryFocus)
+
     Dialog(
         onDismissRequest = {},
         properties = DialogProperties(
@@ -621,35 +642,35 @@ private fun SmartphoneNetworkErrorDialog(
             modifier = Modifier
                 .fillMaxSize()
                 .background(RoyalGoldColors.Black80)
-                .padding(16.dp),
+                .padding(uiProfile.screenPaddingH),
         ) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier
-                    .widthIn(max = 460.dp)
+                    .widthIn(max = uiProfile.dialogMaxWidth)
                     .fillMaxWidth(0.88f)
                     .royalXmlBackground(RoyalFoundationR.drawable.round_dlg_bg_gold)
-                    .padding(18.dp),
+                    .padding(if (uiProfile.isTv) 22.dp else 18.dp),
             ) {
                 Image(
                     painter = painterResource(id = RoyalFoundationR.drawable.image_connection),
                     contentDescription = null,
                     contentScale = ContentScale.Fit,
-                    modifier = Modifier.size(48.dp),
+                    modifier = Modifier.size(if (uiProfile.isTv) 58.dp else 48.dp),
                 )
                 Text(
                     text = stringResource(string.feat_splash_network_error_title),
                     color = RoyalGoldColors.Yellow,
                     fontFamily = RoyalFonts.Regular,
-                    fontSize = 17.sp,
+                    fontSize = uiProfile.headingTextSize,
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
                     text = stringResource(string.feat_splash_network_error_desc),
                     color = RoyalGoldColors.White,
                     fontFamily = RoyalFonts.Regular,
-                    fontSize = 12.sp,
+                    fontSize = uiProfile.bodyTextSize,
                     textAlign = TextAlign.Center,
                 )
                 if (dialog.reason.isNotBlank()) {
@@ -657,7 +678,7 @@ private fun SmartphoneNetworkErrorDialog(
                         text = dialog.reason,
                         color = RoyalGoldColors.Gray,
                         fontFamily = RoyalFonts.Numbers,
-                        fontSize = 10.sp,
+                        fontSize = uiProfile.captionTextSize,
                         textAlign = TextAlign.Center,
                     )
                 }
@@ -669,6 +690,7 @@ private fun SmartphoneNetworkErrorDialog(
                         label = stringResource(string.feat_splash_action_retry),
                         drawableRes = RoyalFoundationR.drawable.btn_fav_bg_gold,
                         emphasized = true,
+                        focusRequester = retryFocus,
                         onClick = onRetry,
                         modifier = Modifier.weight(1f),
                     )
@@ -713,6 +735,10 @@ private fun SmartphoneExitDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val uiProfile = LocalRoyalDeviceUiProfile.current
+    val noFocus = remember { FocusRequester() }
+    RequestInitialTvFocus(noFocus)
+
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
@@ -721,22 +747,22 @@ private fun SmartphoneExitDialog(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier
-                .width(340.dp)
+                .width(if (uiProfile.isTv) 440.dp else 340.dp)
                 .royalXmlBackground(RoyalFoundationR.drawable.round_dlg_bg_gold)
-                .padding(18.dp),
+                .padding(if (uiProfile.isTv) 22.dp else 18.dp),
         ) {
             Text(
                 text = words.exit,
                 color = RoyalGoldColors.White,
                 fontFamily = RoyalFonts.Regular,
-                fontSize = 17.sp,
+                fontSize = uiProfile.headingTextSize,
                 fontWeight = FontWeight.Bold,
             )
             Text(
                 text = words.exitDescription,
                 color = RoyalGoldColors.Gray,
                 fontFamily = RoyalFonts.Regular,
-                fontSize = 12.sp,
+                fontSize = uiProfile.bodyTextSize,
                 textAlign = TextAlign.Center,
             )
             Row(
@@ -746,6 +772,7 @@ private fun SmartphoneExitDialog(
                 SmartphoneXmlButton(
                     label = words.no,
                     drawableRes = RoyalFoundationR.drawable.btn_fav_bg_gold,
+                    focusRequester = noFocus,
                     onClick = onDismiss,
                     modifier = Modifier.weight(1f),
                 )
@@ -769,26 +796,32 @@ internal fun SmartphoneXmlButton(
     drawableRes: Int = RoyalFoundationR.drawable.btn_fav_bg_gold,
     emphasized: Boolean = false,
     enabled: Boolean = true,
+    focusRequester: FocusRequester? = null,
 ) {
+    val uiProfile = LocalRoyalDeviceUiProfile.current
     RoyalXmlSurface(
         drawableRes = drawableRes,
         onClick = onClick,
         enabled = enabled,
         selected = emphasized,
-        focusable = false,
+        focusable = uiProfile.dpadFocusEnabled,
+        focusRequester = focusRequester,
         treatPrimaryAsFocusedWhenUnfocused = drawableRes == RoyalFoundationR.drawable.btn_play_bg_gold,
         semanticsLabel = label,
-        modifier = modifier,
-    ) { _, _ ->
+        modifier = modifier.heightIn(min = uiProfile.buttonMinHeight),
+    ) { focused, _ ->
         Text(
             text = label,
             color = if (enabled) RoyalGoldColors.White else RoyalGoldColors.Gray,
             fontFamily = RoyalFonts.Regular,
-            fontSize = 12.sp,
-            fontWeight = if (emphasized) FontWeight.Bold else FontWeight.Normal,
+            fontSize = uiProfile.bodyTextSize,
+            fontWeight = if (focused || emphasized) FontWeight.Bold else FontWeight.Normal,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+            modifier = Modifier.padding(
+                horizontal = if (uiProfile.isTv) 16.dp else 12.dp,
+                vertical = if (uiProfile.isTv) 8.dp else 9.dp,
+            ),
         )
     }
 }

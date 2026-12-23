@@ -21,8 +21,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -33,6 +33,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -47,6 +49,8 @@ import androidx.compose.ui.unit.sp
 import com.m3u.business.playlist.configuration.royal.RoyalCategoryVisibilityItem
 import com.m3u.business.playlist.configuration.royal.RoyalSettingsUiState
 import com.m3u.core.foundation.R as RoyalFoundationR
+import com.m3u.core.foundation.royal.ui.LocalRoyalDeviceUiProfile
+import com.m3u.core.foundation.royal.ui.RequestInitialTvFocus
 import com.m3u.core.foundation.royal.ui.RoyalFonts
 import com.m3u.core.foundation.royal.ui.RoyalGoldColors
 import com.m3u.core.foundation.royal.ui.RoyalSplashBackdrop
@@ -87,6 +91,18 @@ fun SmartphoneRoyalSettingsScreen(
     onStatusMessageShown: () -> Unit,
 ) {
     val context = LocalContext.current
+    val uiProfile = LocalRoyalDeviceUiProfile.current
+    val firstTileFocus = remember { FocusRequester() }
+
+    RequestInitialTvFocus(
+        focusRequester = firstTileFocus,
+        state.showParentPinDialog,
+        state.showSubtitleDialog,
+        state.showHideCategoriesDialog,
+        condition = !state.showParentPinDialog &&
+            !state.showSubtitleDialog &&
+            !state.showHideCategoriesDialog,
+    )
 
     LaunchedEffect(state.statusMessage) {
         val msg = state.statusMessage ?: return@LaunchedEffect
@@ -197,76 +213,80 @@ fun SmartphoneRoyalSettingsScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .padding(horizontal = uiProfile.screenPaddingH, vertical = uiProfile.screenPaddingV),
             ) {
                 Box(modifier = Modifier.fillMaxWidth()) {
                     RoyalXmlSurface(
                         drawableRes = RoyalFoundationR.drawable.circle_bg,
                         onClick = onBack,
-                        focusable = false,
+                        focusable = uiProfile.dpadFocusEnabled,
                         semanticsLabel = stringResource(string.feat_royal_live_back),
                         modifier = Modifier
-                            .size(34.dp)
+                            .size(uiProfile.iconButtonSize)
                             .align(Alignment.CenterStart),
                     ) { _, _ ->
                         Image(
                             painter = painterResource(id = RoyalFoundationR.drawable.image_back_icon),
                             contentDescription = stringResource(string.feat_royal_live_back),
-                            modifier = Modifier.size(18.dp),
+                            modifier = Modifier.size(uiProfile.iconSize),
                         )
                     }
                     Text(
                         text = stringResource(string.feat_royal_settings_title),
                         color = RoyalGoldColors.White,
                         fontFamily = RoyalFonts.Light,
-                        fontSize = 20.sp,
+                        fontSize = uiProfile.titleTextSize,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.align(Alignment.Center),
                     )
                 }
 
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(uiProfile.sectionSpacing))
 
-                // 3-column mobile landscape grid matching item_setting.xml (home_item_bg_gold)
+                // Responsive grid: 4 columns on TV / large screens, 3 columns on compact phone
                 LazyVerticalGrid(
-                    columns = GridCells.Fixed(3),
+                    columns = GridCells.Fixed(uiProfile.settingsGridColumns),
                     contentPadding = PaddingValues(vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(uiProfile.itemSpacing),
+                    verticalArrangement = Arrangement.spacedBy(uiProfile.itemSpacing),
                     modifier = Modifier.weight(1f),
                 ) {
-                    items(tiles) { item ->
+                    itemsIndexed(tiles) { index, item ->
                         RoyalXmlSurface(
                             drawableRes = RoyalFoundationR.drawable.home_item_bg_gold,
                             onClick = item.onClick,
-                            focusable = false,
+                            focusable = uiProfile.dpadFocusEnabled,
+                            focusRequester = if (index == 0) firstTileFocus else null,
                             semanticsLabel = item.title,
                             contentAlignment = Alignment.CenterStart,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(60.dp),
+                                .height(if (uiProfile.isTv) 72.dp else 60.dp),
                         ) { _, _ ->
                             Box(modifier = Modifier.fillMaxSize()) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(if (uiProfile.isTv) 10.dp else 8.dp),
                                     modifier = Modifier
                                         .fillMaxSize()
-                                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                                        .padding(
+                                            horizontal = if (uiProfile.isTv) 12.dp else 10.dp,
+                                            vertical = if (uiProfile.isTv) 10.dp else 8.dp,
+                                        ),
                                 ) {
                                     Image(
                                         painter = painterResource(id = item.iconRes),
                                         contentDescription = null,
                                         contentScale = ContentScale.Fit,
                                         colorFilter = ColorFilter.tint(RoyalGoldColors.White),
-                                        modifier = Modifier.size(20.dp),
+                                        modifier = Modifier.size(if (uiProfile.isTv) 24.dp else 20.dp),
                                     )
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
                                             text = item.title,
                                             color = RoyalGoldColors.White,
                                             fontFamily = RoyalFonts.Regular,
-                                            fontSize = 11.sp,
+                                            fontSize = uiProfile.bodyTextSize,
                                             maxLines = 2,
                                             overflow = TextOverflow.Ellipsis,
                                         )
@@ -275,7 +295,7 @@ fun SmartphoneRoyalSettingsScreen(
                                                 text = item.value,
                                                 color = RoyalGoldColors.Yellow,
                                                 fontFamily = RoyalFonts.Regular,
-                                                fontSize = 10.sp,
+                                                fontSize = uiProfile.captionTextSize,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
                                             )
@@ -289,7 +309,7 @@ fun SmartphoneRoyalSettingsScreen(
                                         modifier = Modifier
                                             .align(Alignment.TopEnd)
                                             .padding(top = 4.dp, end = 6.dp)
-                                            .size(12.dp),
+                                            .size(if (uiProfile.isTv) 14.dp else 12.dp),
                                     )
                                 }
                             }
@@ -301,7 +321,7 @@ fun SmartphoneRoyalSettingsScreen(
                     text = "${stringResource(string.feat_splash_mac_label)}: ${state.macAddress}   •   ${stringResource(string.feat_splash_device_key_label)}: ${state.deviceKey}",
                     color = RoyalGoldColors.White,
                     fontFamily = RoyalFonts.Numbers,
-                    fontSize = 12.sp,
+                    fontSize = uiProfile.bodyTextSize,
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center,
                     modifier = Modifier
@@ -347,6 +367,9 @@ private fun MobileParentPinDialog(
     onSave: (Boolean, String) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val uiProfile = LocalRoyalDeviceUiProfile.current
+    val toggleFocus = remember { FocusRequester() }
+    RequestInitialTvFocus(toggleFocus)
     var pendingEnabled by remember(enabled) { mutableStateOf(enabled) }
     var pin by remember(initialPin) { mutableStateOf(initialPin) }
     Box(
@@ -359,7 +382,7 @@ private fun MobileParentPinDialog(
         Column(
             verticalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier
-                .width(340.dp)
+                .width(if (uiProfile.isTv) 420.dp else 340.dp)
                 .royalXmlBackground(RoyalFoundationR.drawable.round_dlg_bg_gold)
                 .clickable(enabled = false) { }
                 .padding(16.dp),
@@ -368,7 +391,7 @@ private fun MobileParentPinDialog(
                 text = stringResource(string.feat_royal_settings_parent_control),
                 color = RoyalGoldColors.White,
                 fontFamily = RoyalFonts.Regular,
-                fontSize = 15.sp,
+                fontSize = uiProfile.headingTextSize,
                 fontWeight = FontWeight.Bold,
             )
             SmartphoneXmlButton(
@@ -378,6 +401,7 @@ private fun MobileParentPinDialog(
                     stringResource(string.feat_royal_settings_disabled)
                 },
                 drawableRes = RoyalFoundationR.drawable.subtitle_setting_bg_gold,
+                focusRequester = toggleFocus,
                 onClick = { pendingEnabled = !pendingEnabled },
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -414,6 +438,9 @@ private fun MobileSubtitleSettingsDialog(
     onSave: (Int, String, String) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val uiProfile = LocalRoyalDeviceUiProfile.current
+    val firstFocus = remember { FocusRequester() }
+    RequestInitialTvFocus(firstFocus)
     val textColors = stringArrayResource(id = RoyalFoundationR.array.royal_subtitle_colors)
     val bgColors = stringArrayResource(id = RoyalFoundationR.array.royal_subtitle_background_colors)
     var sizeSp by remember(initialSize) { mutableIntStateOf(initialSize) }
@@ -434,7 +461,7 @@ private fun MobileSubtitleSettingsDialog(
         Column(
             verticalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier
-                .width(360.dp)
+                .width(if (uiProfile.isTv) 440.dp else 360.dp)
                 .royalXmlBackground(RoyalFoundationR.drawable.round_dlg_bg_gold)
                 .clickable(enabled = false) { }
                 .padding(16.dp),
@@ -443,12 +470,13 @@ private fun MobileSubtitleSettingsDialog(
                 text = stringResource(string.feat_royal_settings_subtitle),
                 color = RoyalGoldColors.White,
                 fontFamily = RoyalFonts.Regular,
-                fontSize = 15.sp,
+                fontSize = uiProfile.headingTextSize,
                 fontWeight = FontWeight.Bold,
             )
             SmartphoneXmlButton(
                 label = "${stringResource(string.feat_royal_settings_subtitle_size)}: ${sizeSp}sp",
                 drawableRes = RoyalFoundationR.drawable.subtitle_setting_bg_gold,
+                focusRequester = firstFocus,
                 onClick = { sizeSp = if (sizeSp >= 30) 14 else sizeSp + 2 },
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -489,6 +517,14 @@ private fun MobileHideCategoriesDialog(
     onToggle: (RoyalCategoryVisibilityItem) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val uiProfile = LocalRoyalDeviceUiProfile.current
+    val firstItemFocus = remember { FocusRequester() }
+    val okFocus = remember { FocusRequester() }
+    RequestInitialTvFocus(
+        focusRequester = if (items.isNotEmpty()) firstItemFocus else okFocus,
+        items.isNotEmpty(),
+    )
+
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
@@ -499,8 +535,8 @@ private fun MobileHideCategoriesDialog(
         Column(
             verticalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier
-                .width(380.dp)
-                .height(300.dp)
+                .width(if (uiProfile.isTv) 480.dp else 380.dp)
+                .height(if (uiProfile.isTv) 380.dp else 300.dp)
                 .royalXmlBackground(RoyalFoundationR.drawable.round_dlg_bg_gold)
                 .clickable(enabled = false) { }
                 .padding(14.dp),
@@ -509,21 +545,29 @@ private fun MobileHideCategoriesDialog(
                 text = stringResource(string.feat_royal_settings_hide_categories),
                 color = RoyalGoldColors.White,
                 fontFamily = RoyalFonts.Regular,
-                fontSize = 15.sp,
+                fontSize = uiProfile.headingTextSize,
                 fontWeight = FontWeight.Bold,
             )
             LazyColumn(
                 verticalArrangement = Arrangement.spacedBy(5.dp),
                 modifier = Modifier.weight(1f),
             ) {
-                items(items) { item ->
+                itemsIndexed(items) { index, item ->
+                    var focused by remember { mutableStateOf(false) }
                     RoyalXmlSurface(
-                        drawableRes = RoyalFoundationR.drawable.channel_fill_bg_gold,
+                        drawableRes = if (focused) {
+                            RoyalFoundationR.drawable.live_focus_selector
+                        } else {
+                            RoyalFoundationR.drawable.channel_fill_bg_gold
+                        },
                         onClick = { onToggle(item) },
-                        focusable = false,
+                        focusable = uiProfile.dpadFocusEnabled,
+                        focusRequester = if (index == 0) firstItemFocus else null,
                         semanticsLabel = item.categoryName,
                         contentAlignment = Alignment.CenterStart,
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .onFocusChanged { focused = it.isFocused },
                     ) { _, _ ->
                         Row(
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -535,7 +579,7 @@ private fun MobileHideCategoriesDialog(
                                 text = item.categoryName,
                                 color = RoyalGoldColors.White,
                                 fontFamily = RoyalFonts.Regular,
-                                fontSize = 13.sp,
+                                fontSize = uiProfile.bodyTextSize,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f),
@@ -544,7 +588,7 @@ private fun MobileHideCategoriesDialog(
                                 text = if (item.hidden) "HIDDEN" else "VISIBLE",
                                 color = if (item.hidden) RoyalGoldColors.Yellow else RoyalGoldColors.Gray,
                                 fontFamily = RoyalFonts.Regular,
-                                fontSize = 11.sp,
+                                fontSize = uiProfile.captionTextSize,
                             )
                         }
                     }
@@ -554,6 +598,7 @@ private fun MobileHideCategoriesDialog(
                 label = stringResource(string.feat_royal_live_ok),
                 drawableRes = RoyalFoundationR.drawable.btn_fav_bg_gold,
                 emphasized = true,
+                focusRequester = okFocus,
                 onClick = onDismiss,
                 modifier = Modifier.fillMaxWidth(),
             )

@@ -27,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -40,6 +41,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.m3u.business.playlist.configuration.royal.RoyalHomeUiState
 import com.m3u.core.foundation.R as RoyalFoundationR
+import com.m3u.core.foundation.royal.ui.LocalRoyalDeviceUiProfile
+import com.m3u.core.foundation.royal.ui.RequestInitialTvFocus
 import com.m3u.core.foundation.royal.ui.RoyalCrownLogo
 import com.m3u.core.foundation.royal.ui.RoyalFonts
 import com.m3u.core.foundation.royal.ui.RoyalGifLoader
@@ -72,7 +75,16 @@ fun SmartphoneRoyalHomeScreen(
     onStatusMessageShown: () -> Unit,
 ) {
     val context = LocalContext.current
+    val uiProfile = LocalRoyalDeviceUiProfile.current
+    val liveFocusRequester = remember { FocusRequester() }
     var clockText by remember { mutableStateOf(formatMobileClock()) }
+
+    RequestInitialTvFocus(
+        focusRequester = liveFocusRequester,
+        state.showAccountDialog,
+        state.showExitDialog,
+        condition = !state.showAccountDialog && !state.showExitDialog,
+    )
 
     LaunchedEffect(Unit) {
         while (true) {
@@ -100,7 +112,8 @@ fun SmartphoneRoyalHomeScreen(
         scrimColor = RoyalGoldColors.Black30,
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-            val scale = min(maxWidth.value / 490f, maxHeight.value / 295f).coerceIn(0.75f, 1.55f)
+            val scale = min(maxWidth.value / 490f, maxHeight.value / 295f)
+                .coerceIn(uiProfile.homeScaleMin, uiProfile.homeScaleMax)
             fun sdp(value: Float) = (value * scale).dp
             fun ssp(value: Float) = (value * scale).sp
 
@@ -137,6 +150,7 @@ fun SmartphoneRoyalHomeScreen(
                         iconRes = RoyalFoundationR.drawable.tv_icon_gold,
                         iconSize = sdp(60f),
                         fontSize = ssp(13f),
+                        focusRequester = liveFocusRequester,
                         onClick = onOpenLive,
                         modifier = Modifier
                             .width(sdp(90f))
@@ -288,13 +302,16 @@ private fun MobileHomeLargeTile(
     iconRes: Int,
     iconSize: Dp,
     fontSize: TextUnit,
+    focusRequester: FocusRequester,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val uiProfile = LocalRoyalDeviceUiProfile.current
     RoyalXmlSurface(
         drawableRes = RoyalFoundationR.drawable.home_item_bg_gold,
         onClick = onClick,
-        focusable = false,
+        focusable = uiProfile.dpadFocusEnabled,
+        focusRequester = focusRequester,
         semanticsLabel = label,
         modifier = modifier,
     ) { _, _ ->
@@ -332,10 +349,11 @@ private fun MobileHomeMediumTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val uiProfile = LocalRoyalDeviceUiProfile.current
     RoyalXmlSurface(
         drawableRes = RoyalFoundationR.drawable.home_item_bg_gold,
         onClick = onClick,
-        focusable = false,
+        focusable = uiProfile.dpadFocusEnabled,
         semanticsLabel = label,
         modifier = modifier,
     ) { _, _ ->
@@ -382,10 +400,11 @@ private fun MobileHomeBannerTile(
     val subtitle = state.bannerMessageBody.ifBlank {
         "${state.accountState} • ${stringResource(string.feat_royal_home_expiry_date)}: ${state.expiryDate}"
     }
+    val uiProfile = LocalRoyalDeviceUiProfile.current
     RoyalXmlSurface(
         drawableRes = RoyalFoundationR.drawable.home_item_bg_gold,
         onClick = onClick,
-        focusable = false,
+        focusable = uiProfile.dpadFocusEnabled,
         semanticsLabel = title,
         contentAlignment = Alignment.TopStart,
         modifier = modifier,
@@ -458,10 +477,11 @@ private fun MobileHomeSmallIconTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val uiProfile = LocalRoyalDeviceUiProfile.current
     RoyalXmlSurface(
         drawableRes = RoyalFoundationR.drawable.home_small_item_bg_gold,
         onClick = onClick,
-        focusable = false,
+        focusable = uiProfile.dpadFocusEnabled,
         semanticsLabel = label,
         modifier = modifier,
     ) { _, _ ->
@@ -479,6 +499,10 @@ private fun MobileRoyalAccountDialog(
     state: RoyalHomeUiState,
     onDismiss: () -> Unit,
 ) {
+    val uiProfile = LocalRoyalDeviceUiProfile.current
+    val closeFocus = remember { FocusRequester() }
+    RequestInitialTvFocus(closeFocus)
+
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
@@ -488,7 +512,7 @@ private fun MobileRoyalAccountDialog(
     ) {
         Column(
             modifier = Modifier
-                .width(380.dp)
+                .width(if (uiProfile.isTv) 500.dp else 380.dp)
                 .royalXmlBackground(RoyalFoundationR.drawable.round_dlg_bg_gold)
                 .clickable(enabled = false) { },
         ) {
@@ -503,13 +527,13 @@ private fun MobileRoyalAccountDialog(
                     text = stringResource(string.feat_royal_home_account),
                     color = RoyalGoldColors.White,
                     fontFamily = RoyalFonts.Regular,
-                    fontSize = 16.sp,
+                    fontSize = uiProfile.headingTextSize,
                     fontWeight = FontWeight.Bold,
                 )
             }
             Column(
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(if (uiProfile.isTv) 10.dp else 8.dp),
+                modifier = Modifier.padding(if (uiProfile.isTv) 20.dp else 16.dp),
             ) {
                 MobileAccountRow(stringResource(string.feat_splash_mac_label), state.macAddress)
                 MobileAccountRow(stringResource(string.feat_splash_device_key_label), state.deviceKey)
@@ -521,6 +545,7 @@ private fun MobileRoyalAccountDialog(
                     label = stringResource(string.feat_royal_live_ok),
                     drawableRes = RoyalFoundationR.drawable.btn_fav_bg_gold,
                     emphasized = true,
+                    focusRequester = closeFocus,
                     onClick = onDismiss,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -534,6 +559,7 @@ private fun MobileAccountRow(
     label: String,
     value: String,
 ) {
+    val uiProfile = LocalRoyalDeviceUiProfile.current
     Row(
         horizontalArrangement = Arrangement.SpaceBetween,
         modifier = Modifier.fillMaxWidth(),
@@ -542,14 +568,14 @@ private fun MobileAccountRow(
             text = label,
             color = RoyalGoldColors.Gray,
             fontFamily = RoyalFonts.Regular,
-            fontSize = 13.sp,
+            fontSize = uiProfile.bodyTextSize,
             modifier = Modifier.weight(1f),
         )
         Text(
             text = value,
             color = RoyalGoldColors.White,
             fontFamily = RoyalFonts.Regular,
-            fontSize = 13.sp,
+            fontSize = uiProfile.bodyTextSize,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -563,6 +589,10 @@ private fun MobileRoyalHomeExitDialog(
     onConfirmExit: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val uiProfile = LocalRoyalDeviceUiProfile.current
+    val noFocus = remember { FocusRequester() }
+    RequestInitialTvFocus(noFocus)
+
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
@@ -572,25 +602,25 @@ private fun MobileRoyalHomeExitDialog(
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(if (uiProfile.isTv) 16.dp else 12.dp),
             modifier = Modifier
-                .width(360.dp)
+                .width(if (uiProfile.isTv) 460.dp else 360.dp)
                 .royalXmlBackground(RoyalFoundationR.drawable.round_dlg_bg_gold)
                 .clickable(enabled = false) { }
-                .padding(18.dp),
+                .padding(if (uiProfile.isTv) 24.dp else 18.dp),
         ) {
             Text(
                 text = stringResource(string.feat_royal_home_exit),
                 color = RoyalGoldColors.White,
                 fontFamily = RoyalFonts.Regular,
-                fontSize = 17.sp,
+                fontSize = uiProfile.headingTextSize,
                 fontWeight = FontWeight.Bold,
             )
             Text(
                 text = stringResource(string.feat_royal_home_exit_confirm),
                 color = RoyalGoldColors.Gray,
                 fontFamily = RoyalFonts.Regular,
-                fontSize = 13.sp,
+                fontSize = uiProfile.bodyTextSize,
                 textAlign = TextAlign.Center,
             )
             Row(
@@ -607,6 +637,7 @@ private fun MobileRoyalHomeExitDialog(
                     label = stringResource(string.feat_royal_home_no),
                     drawableRes = RoyalFoundationR.drawable.btn_fav_bg_gold,
                     emphasized = true,
+                    focusRequester = noFocus,
                     onClick = onDismiss,
                     modifier = Modifier.weight(1f),
                 )
